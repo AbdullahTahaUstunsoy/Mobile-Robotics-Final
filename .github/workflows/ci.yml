@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to the same PR cancels the previous, now outdated run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: ruff check
+        run: pipx run ruff check --output-format=github src/ tools/
+      - name: ruff format
+        run: pipx run ruff format --check src/ tools/
+
+  build:
+    runs-on: ubuntu-latest
+    container: ros:lyrical-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      # Only build dependencies; Gazebo/RViz/Nav2 are not needed to compile
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y python3-colcon-common-extensions
+          rosdep update --rosdistro lyrical
+          rosdep install --from-paths src --ignore-src -y --rosdistro lyrical \
+            --dependency-types build --dependency-types buildtool
+
+      - name: Build
+        run: |
+          source /opt/ros/lyrical/setup.bash
+          colcon build --event-handlers console_cohesion+
+
+      # The generated world must match tools/generate_world.py
+      - name: World is up to date
+        run: |
+          python3 tools/generate_world.py
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git diff --exit-code src/greenhouse_bringup/worlds/
