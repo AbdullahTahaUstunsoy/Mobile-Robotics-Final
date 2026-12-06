@@ -23,3 +23,11 @@ slam_toolbox:
 
     do_loop_closing: true
     transform_publish_period: 0.02
+
+    # Corridor/rows look the same along their length: trust odometry more during scan matching
+    distance_variance_penalty: 0.3     # default 0.5 (smaller = stronger pull towards odometry)
+    angle_variance_penalty: 0.6        # default 1.0
+    # Hall A and B are similar on purpose: only accept strong, nearby loop closures
+    loop_search_maximum_distance: 2.0        # default 3.0
+    loop_match_minimum_chain_size: 15        # default 10
+    loop_match_minimum_response_fine: 0.6    # default 0.45
