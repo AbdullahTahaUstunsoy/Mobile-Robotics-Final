@@ -6,9 +6,16 @@ localizes itself in the saved map and navigates autonomously between the chargin
 greenhouse halls and the harvest delivery point.
 
 Scenario and design decisions: [docs/scenario.md](docs/scenario.md) (Turkish).
+Package choices: [docs/tech_stack.md](docs/tech_stack.md) (Turkish).
 
-> **Status: skeleton.** Simulation, world, robot and teleop work. SLAM, localization and Nav2 are
-> still to be added to `greenhouse_navigation`.
+## Status
+
+| Step | Package | State |
+|---|---|---|
+| Simulation, world, robot, teleop | `greenhouse_bringup`, `greenhouse_description`, `greenhouse_behavior` | Done |
+| 1. Mapping | `slam_toolbox` | **Done**: `mapping.launch.py`, saved map in `greenhouse_navigation/maps/` |
+| 2. Localization | `nav2_amcl` (+ `robot_localization` EKF) | To do |
+| 3. Planning and navigation | Nav2 | To do |
 
 ## Packages
 
@@ -16,7 +23,7 @@ Scenario and design decisions: [docs/scenario.md](docs/scenario.md) (Turkish).
 |---|---|
 | `greenhouse_description` | Robot URDF/xacro (base, lidar, IMU, camera, bumper, Gazebo plugins) |
 | `greenhouse_bringup` | Greenhouse complex world, ros_gz bridge, `sim.launch.py` |
-| `greenhouse_navigation` | `mapping.launch.py`, `navigation.launch.py`, parameters, saved map, RViz configs |
+| `greenhouse_navigation` | `mapping.launch.py`, `navigation.launch.py`, parameters (`config/`), saved map (`maps/`), RViz configs |
 | `greenhouse_behavior` | Python nodes: WASD teleop (later: mission, battery, harvest) |
 
 ## World
@@ -51,51 +58,119 @@ All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
 | `/camera/image_raw` | `sensor_msgs/msg/Image` | Gazebo → ROS | `camera_optical_link`, faces right |
 | `/bumper` | `ros_gz_interfaces/msg/Contacts` | Gazebo → ROS | front bumper contacts |
 | `/cmd_vel` | `geometry_msgs/msg/Twist` | ROS → Gazebo | velocity command |
+| `/map` | `nav_msgs/msg/OccupancyGrid` | slam_toolbox | `map`, mapping mode |
 
 TF tree: `map → odom → base_footprint → base_link → {chassis, wheels, lidar_link, imu_link,
-camera_link → camera_optical_link, bumper_link}`. `map → odom` comes from SLAM (mapping) or the
-localization node (navigation).
+camera_link → camera_optical_link, bumper_link}`.
+
+| Transform | Published by |
+|---|---|
+| `map → odom` | slam_toolbox (mapping), AMCL (navigation) |
+| `odom → base_footprint` | Gazebo DiffDrive plugin, ~30 Hz |
+| `base_footprint → base_link → sensors` | robot_state_publisher (static, from the URDF) |
+| `base_link → wheels` | robot_state_publisher from `/joint_states`, ~21 Hz |
 
 ## Installation
 
-Tested on Ubuntu with ROS 2 Lyrical and Gazebo (gz sim 10).
+Tested on Ubuntu 26.04 with ROS 2 Lyrical and Gazebo (gz sim 10).
 
 ```bash
-sudo apt install ros-lyrical-ros-gz ros-lyrical-xacro ros-lyrical-robot-state-publisher \
+# Upgrade first: new ROS packages are built against the latest core packages (see Troubleshooting)
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y ros-lyrical-ros-gz ros-lyrical-xacro ros-lyrical-robot-state-publisher \
   ros-lyrical-rviz2 ros-lyrical-navigation2 ros-lyrical-nav2-bringup \
-  ros-lyrical-slam-toolbox ros-lyrical-robot-localization
+  ros-lyrical-slam-toolbox ros-lyrical-nav2-map-server ros-lyrical-robot-localization \
+  ros-lyrical-rqt-tf-tree
 
 git clone https://github.com/AbdullahTahaUstunsoy/Mobile-Robotics-Final.git
 cd Mobile-Robotics-Final
 source /opt/ros/lyrical/setup.bash
-colcon build
+colcon build --symlink-install
 source install/setup.bash
 ```
+Inside a Docker container as root, drop `sudo`.
+
+With `--symlink-install`, edits to existing launch, YAML, RViz and Python files take effect after
+restarting the launch. Run `colcon build` again after adding a new file, changing `package.xml`,
+`setup.py` or `CMakeLists.txt`, or pulling new commits.
 
 ## Running
 
-Simulation only (Gazebo + RViz, odom frame fixed):
+### Simulation only
+
+Gazebo + RViz with the `odom` frame fixed:
 ```bash
 ros2 launch greenhouse_bringup sim.launch.py
 ```
+Launch arguments: `headless:=true` (no Gazebo GUI), `rviz:=false`, `rviz_config:=<file>`,
+`x:=` `y:=` `yaw:=` (spawn pose), `world:=` (another world file).
 
-Mapping and navigation modes (skeleton: currently simulation + their RViz configs):
+### 1. Mapping
+
+World + robot + slam_toolbox + RViz (`map` frame fixed):
 ```bash
 ros2 launch greenhouse_navigation mapping.launch.py
+```
+Drive the robot in a second terminal (hold W/A/S/D, Q/E to turn in place, space to stop,
+PgUp/PgDn speed):
+```bash
+ros2 run greenhouse_behavior wasd_teleop
+```
+Driving tips for a clean map:
+- Keep the speed low and **turn slowly**. The skid-steer base slips in turns and its wheel
+  odometry loses heading; fast turns show up as doubled, tilted walls.
+- Visit every room and drive between the rows.
+- **Finish where you started** (charging station) so that loop closure can remove the drift.
+
+Save the map while the mapping launch is still running (from the repository root):
+```bash
+ros2 run nav2_map_server map_saver_cli -f src/greenhouse_navigation/maps/greenhouse \
+  --ros-args -p use_sim_time:=true
+```
+This writes `greenhouse.pgm` + `greenhouse.yaml` (0.05 m/pixel). The saved map in this repository
+is used by the navigation mode.
+
+TF tree screenshot (with a launch running):
+```bash
+ros2 run rqt_tf_tree rqt_tf_tree
+```
+
+#### SLAM configuration
+
+`greenhouse_navigation/config/slam.yaml`, slam_toolbox in online async mode (graph-based SLAM with
+scan matching and loop closure). Values not listed keep the slam_toolbox defaults.
+
+| Parameter | Value (default) | Why |
+|---|---|---|
+| `base_frame`, `odom_frame`, `map_frame`, `scan_topic` | `base_footprint`, `odom`, `map`, `/scan` | Frames and topic of our robot |
+| `min_laser_range` | 0.25 (0.0) | The camera mast is ~0.23 m from `lidar_link`; those rays are ignored |
+| `max_laser_range` | 8.0 (20.0) | Range of our lidar |
+| `minimum_travel_distance` / `_heading` | 0.2 m / 0.2 rad (0.5 / 0.5) | Narrow rows and small rooms: add scans more often |
+| `map_update_interval` | 2.0 s (5.0) | See the map grow faster in RViz |
+| `distance_variance_penalty` / `angle_variance_penalty` | 0.3 / 0.6 (0.5 / 1.0) | The corridor looks the same along its length: trust odometry more during scan matching |
+| `loop_search_maximum_distance`, `loop_match_minimum_chain_size`, `loop_match_minimum_response_fine` | 2.0 m, 15, 0.6 (3.0, 10, 0.45) | Hall A and B are similar on purpose: only accept nearby, long and strong loop closures |
+
+### 2. Localization and 3. Navigation
+
+To do: `navigation.launch.py` (saved map + AMCL + Nav2 + RViz). It currently starts the
+simulation with the navigation RViz config only.
+```bash
 ros2 launch greenhouse_navigation navigation.launch.py
 ```
 
-Drive the robot in a second terminal (hold W/A/S/D, Q/E, space to stop, PgUp/PgDn speed):
-```bash
-source install/setup.bash
-ros2 run greenhouse_behavior wasd_teleop
-```
+## Troubleshooting
 
-Launch arguments of `sim.launch.py`: `headless:=true` (no Gazebo GUI), `rviz:=false`,
-`x:=` `y:=` `yaw:=` (spawn pose), `world:=` (another world file).
-
-### Troubleshooting
-
+- **slam_toolbox dies at start with `symbol lookup error ... undefined symbol:
+  has_buffer_fields_std_msgs__msg__Header`:** the freshly installed package was built against
+  newer ROS core packages than the installed ones. Upgrade everything and rebuild:
+  `sudo apt update && sudo apt full-upgrade -y`, then
+  `rm -rf build install log && colcon build --symlink-install`.
+- **RViz shows `Global Status: Error` / `Frame [map] does not exist`:** nothing publishes
+  `map → odom`, so SLAM (or later AMCL) is not running. Check the launch terminal for errors and
+  `ros2 node list | grep slam`.
+- **RViz asks to save the config on exit:** answer no unless you mean it. With
+  `--symlink-install` the RViz configs in `install/` are links to the files in `src/`, so saving
+  changes the repository.
 - **The robot never appears, the log repeats `Requesting list of world names`:** gz-transport
   discovery is broken by a VPN interface (for example Cloudflare WARP). `sim.launch.py` sets
   `GZ_IP=127.0.0.1` for this; if you run `gz` commands by hand, export it in that terminal too.
@@ -107,3 +182,6 @@ pipx run ruff check src tools      # or: uvx ruff check src tools
 pipx run ruff format src tools
 ```
 CI runs the same lint, a `colcon build`, and checks that the world `.sdf` matches the generator.
+
+Workflow: work on a feature branch, open a pull request to `main`. Merging needs the `CI / lint`
+and `CI / build` checks to pass and one approving review.
