@@ -1,7 +1,10 @@
 """Mapping mode: world + robot + SLAM + RViz.
 
-SKELETON: for now this only starts the simulation and RViz.
-TODO: add slam_toolbox (config/slam.yaml) so /map is built while driving with teleop; save the map to maps/.
+Drive the robot in a second terminal:
+    ros2 run greenhouse_behavior wasd_teleop
+Save the map from the repository root:
+    ros2 run nav2_map_server map_saver_cli -f src/greenhouse_navigation/maps/greenhouse \
+        --ros-args -p use_sim_time:=true
 """
 
 import os
@@ -15,6 +18,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 def generate_launch_description():
     bringup_share = get_package_share_directory("greenhouse_bringup")
     navigation_share = get_package_share_directory("greenhouse_navigation")
+    slam_share = get_package_share_directory("slam_toolbox")
 
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(bringup_share, "launch", "sim.launch.py")),
@@ -23,4 +27,15 @@ def generate_launch_description():
         }.items(),
     )
 
-    return LaunchDescription([sim])
+    # slam_toolbox's own launch file handles its lifecycle (configure/activate) for us
+    slam = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(slam_share, "launch", "online_async_launch.py")
+        ),
+        launch_arguments={
+            "slam_params_file": os.path.join(navigation_share, "config", "slam.yaml"),
+            "use_sim_time": "true",
+        }.items(),
+    )
+
+    return LaunchDescription([sim, slam])
