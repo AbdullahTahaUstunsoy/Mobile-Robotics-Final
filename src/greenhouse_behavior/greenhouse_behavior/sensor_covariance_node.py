@@ -11,23 +11,13 @@ class SensorCovarianceNode(Node):
     def __init__(self):
         super().__init__("sensor_covariance_node")
 
-        self.odom_pub = self.create_publisher(
-            Odometry, "/odom/with_covariance", 10
-        )
+        self.odom_pub = self.create_publisher(Odometry, "/odom/with_covariance", 10)
 
-        self.imu_pub = self.create_publisher(
-            Imu, "/imu/with_covariance", 10
-        )
+        self.imu_pub = self.create_publisher(Imu, "/imu/with_covariance", 10)
 
-        self.create_subscription(
-            Odometry, "/odom",
-            self.odom_callback, qos_profile_sensor_data
-        )
+        self.create_subscription(Odometry, "/odom", self.odom_callback, qos_profile_sensor_data)
 
-        self.create_subscription(
-            Imu, "/imu",
-            self.imu_callback, qos_profile_sensor_data
-        )
+        self.create_subscription(Imu, "/imu", self.imu_callback, qos_profile_sensor_data)
 
         self.get_logger().info("Sensor covariance node started.")
 

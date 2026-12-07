@@ -90,10 +90,12 @@ def generate_launch_description():
         package="ros_gz_bridge",
         executable="parameter_bridge",
         remappings=[
-            ("/tf", PythonExpression([
-                "'/tf' if '", bridge_odom_tf,
-                "' == 'true' else '/tf/gazebo_raw'"
-            ])),
+            (
+                "/tf",
+                PythonExpression(
+                    ["'/tf' if '", bridge_odom_tf, "' == 'true' else '/tf/gazebo_raw'"]
+                ),
+            ),
         ],
         parameters=[
             {
@@ -130,7 +132,8 @@ def generate_launch_description():
                 description="RViz config file",
             ),
             DeclareLaunchArgument(
-                "bridge_odom_tf", default_value="true",
+                "bridge_odom_tf",
+                default_value="true",
                 choices=["true", "false"],
                 description="Publish Gazebo odometry TF on /tf",
             ),

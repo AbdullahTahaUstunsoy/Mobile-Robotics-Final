@@ -3,13 +3,13 @@
 import math
 
 import rclpy
-from rclpy.node import Node
-from rclpy.time import Time
-from tf2_ros import Buffer, TransformListener, TransformException
-from rclpy.qos import qos_profile_sensor_data
 from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.time import Time
 from sensor_msgs.msg import BatteryState
 from std_srvs.srv import Trigger
+from tf2_ros import Buffer, TransformException, TransformListener
 
 
 class BatteryNode(Node):
@@ -39,41 +39,24 @@ class BatteryNode(Node):
         self.tf_buffer = Buffer(node=self)
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
-        self.publisher = self.create_publisher(
-            BatteryState, "/battery_state", 10
-        )
+        self.publisher = self.create_publisher(BatteryState, "/battery_state", 10)
 
-        self.create_subscription(
-            Odometry, "/odom",
-            self.odom_callback,
-            qos_profile_sensor_data
-        )
+        self.create_subscription(Odometry, "/odom", self.odom_callback, qos_profile_sensor_data)
 
-        self.create_service(
-            Trigger, "/battery/set_low",
-            self.set_low_callback
-        )
+        self.create_service(Trigger, "/battery/set_low", self.set_low_callback)
 
         self.create_timer(1.0, self.update_battery)
 
-        self.get_logger().info(
-            "Virtual battery started at 100%."
-        )
+        self.get_logger().info("Virtual battery started at 100%.")
 
     def odom_callback(self, msg):
         p = msg.pose.pose.position
         v = msg.twist.twist.linear
         w = msg.twist.twist.angular
 
-        self.stationary = (
-            math.hypot(v.x, v.y) < 0.02
-            and abs(w.z) < 0.05
-        )
+        self.stationary = math.hypot(v.x, v.y) < 0.02 and abs(w.z) < 0.05
 
-        self.last_odom_stamp = (
-            msg.header.stamp.sec
-            + msg.header.stamp.nanosec / 1e9
-        )
+        self.last_odom_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec / 1e9
 
         if self.last_position is not None:
             dx = p.x - self.last_position[0]
@@ -103,16 +86,11 @@ class BatteryNode(Node):
             return False
 
         try:
-            tf = self.tf_buffer.lookup_transform(
-                "map", "base_footprint", Time()
-            )
+            tf = self.tf_buffer.lookup_transform("map", "base_footprint", Time())
         except TransformException:
             return False
 
-        stamp = (
-            tf.header.stamp.sec
-            + tf.header.stamp.nanosec / 1e9
-        )
+        stamp = tf.header.stamp.sec + tf.header.stamp.nanosec / 1e9
 
         if abs(now_sec - stamp) > 2.0:
             return False
@@ -120,25 +98,13 @@ class BatteryNode(Node):
         p = tf.transform.translation
         q = tf.transform.rotation
 
-        distance = math.hypot(
-            p.x - self.dock_x,
-            p.y - self.dock_y
-        )
+        distance = math.hypot(p.x - self.dock_x, p.y - self.dock_y)
 
-        yaw = math.atan2(
-            2.0 * (q.w * q.z + q.x * q.y),
-            1.0 - 2.0 * (q.y * q.y + q.z * q.z)
-        )
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
-        angle_error = math.atan2(
-            math.sin(yaw - self.dock_yaw),
-            math.cos(yaw - self.dock_yaw)
-        )
+        angle_error = math.atan2(math.sin(yaw - self.dock_yaw), math.cos(yaw - self.dock_yaw))
 
-        return (
-            distance <= self.dock_radius
-            and abs(angle_error) <= math.radians(30.0)
-        )
+        return distance <= self.dock_radius and abs(angle_error) <= math.radians(30.0)
 
     def update_battery(self):
         now = self.get_clock().now()
@@ -146,25 +112,17 @@ class BatteryNode(Node):
         if self.last_time is None:
             dt = 0.0
         else:
-            dt = max(
-                0.0,
-                (now - self.last_time).nanoseconds / 1e9
-            )
+            dt = max(0.0, (now - self.last_time).nanoseconds / 1e9)
 
         self.last_time = now
 
-        consumption = (
-            self.drain_per_meter * self.pending_distance
-            + self.drain_per_second * dt
-        )
+        consumption = self.drain_per_meter * self.pending_distance + self.drain_per_second * dt
 
         docked = self.is_docked(now)
 
         if docked:
             if not self.charging:
-                self.get_logger().info(
-                    "Charging station reached."
-                )
+                self.get_logger().info("Charging station reached.")
 
             previous_level = self.level
             self.level = min(1.0, self.level + self.charge_rate * dt)
@@ -183,9 +141,7 @@ class BatteryNode(Node):
 
         if self.level < self.low_threshold and not self.charging:
             if not self.low_warning:
-                self.get_logger().warning(
-                    "Low battery! Return to charging station."
-                )
+                self.get_logger().warning("Low battery! Return to charging station.")
                 self.low_warning = True
         else:
             self.low_warning = False

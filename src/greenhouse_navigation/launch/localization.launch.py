@@ -14,37 +14,38 @@ def generate_launch_description():
     params_file = os.path.join(package_share, "config", "amcl.yaml")
     map_file = LaunchConfiguration("map")
 
-    return LaunchDescription([
-        DeclareLaunchArgument(
-            "map",
-            description="Path to the saved map YAML file",
-        ),
-
-        Node(
-            package="nav2_map_server",
-            executable="map_server",
-            name="map_server",
-            output="screen",
-            parameters=[params_file, {"yaml_filename": map_file}],
-        ),
-
-        Node(
-            package="nav2_amcl",
-            executable="amcl",
-            name="amcl",
-            output="screen",
-            parameters=[params_file],
-        ),
-
-        Node(
-            package="nav2_lifecycle_manager",
-            executable="lifecycle_manager",
-            name="lifecycle_manager_localization",
-            output="screen",
-            parameters=[{
-                "use_sim_time": True,
-                "autostart": True,
-                "node_names": ["map_server", "amcl"],
-            }],
-        ),
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                "map",
+                description="Path to the saved map YAML file",
+            ),
+            Node(
+                package="nav2_map_server",
+                executable="map_server",
+                name="map_server",
+                output="screen",
+                parameters=[params_file, {"yaml_filename": map_file}],
+            ),
+            Node(
+                package="nav2_amcl",
+                executable="amcl",
+                name="amcl",
+                output="screen",
+                parameters=[params_file],
+            ),
+            Node(
+                package="nav2_lifecycle_manager",
+                executable="lifecycle_manager",
+                name="lifecycle_manager_localization",
+                output="screen",
+                parameters=[
+                    {
+                        "use_sim_time": True,
+                        "autostart": True,
+                        "node_names": ["map_server", "amcl"],
+                    }
+                ],
+            ),
+        ]
+    )

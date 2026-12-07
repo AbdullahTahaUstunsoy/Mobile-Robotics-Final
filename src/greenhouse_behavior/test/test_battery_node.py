@@ -4,11 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from greenhouse_behavior.battery_node import BatteryNode
 from rclpy.time import Time
 from sensor_msgs.msg import BatteryState
 from std_srvs.srv import Trigger
-
-from greenhouse_behavior.battery_node import BatteryNode
 
 
 def make_battery(level=1.0, distance=0.0, docked=False):
@@ -22,9 +21,7 @@ def make_battery(level=1.0, distance=0.0, docked=False):
         last_time=Time(seconds=10),
         low_warning=False,
         charging=False,
-        get_clock=lambda: SimpleNamespace(
-            now=lambda: Time(seconds=20)
-        ),
+        get_clock=lambda: SimpleNamespace(now=lambda: Time(seconds=20)),
         get_logger=lambda: Mock(),
         publisher=Mock(),
         is_docked=lambda now: docked,
@@ -52,9 +49,7 @@ def test_distance_consumption():
 
 def test_manual_low_battery():
     node = make_battery()
-    response = BatteryNode.set_low_callback(
-        node, Trigger.Request(), Trigger.Response()
-    )
+    response = BatteryNode.set_low_callback(node, Trigger.Request(), Trigger.Response())
     assert response.success
     assert node.level == pytest.approx(0.15)
 

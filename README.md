@@ -14,8 +14,9 @@ Package choices: [docs/tech_stack.md](docs/tech_stack.md) (Turkish).
 |---|---|---|
 | Simulation, world, robot, teleop | `greenhouse_bringup`, `greenhouse_description`, `greenhouse_behavior` | Done |
 | 1. Mapping | `slam_toolbox` | **Done**: `mapping.launch.py`, saved map in `greenhouse_navigation/maps/` |
-| 2. Localization | `nav2_amcl` (+ `robot_localization` EKF) | To do |
+| 2. Localization | `nav2_amcl` (+ `robot_localization` EKF) | **Done**: AMCL, global localization and sensor fusion |
 | 3. Planning and navigation | Nav2 | To do |
+| Virtual battery and charging | `greenhouse_behavior` | **Done**: battery simulation, charging and 9 unit tests |
 
 ## Packages
 
@@ -23,8 +24,8 @@ Package choices: [docs/tech_stack.md](docs/tech_stack.md) (Turkish).
 |---|---|
 | `greenhouse_description` | Robot URDF/xacro (base, lidar, IMU, camera, bumper, Gazebo plugins) |
 | `greenhouse_bringup` | Greenhouse complex world, ros_gz bridge, `sim.launch.py` |
-| `greenhouse_navigation` | `mapping.launch.py`, `navigation.launch.py`, parameters (`config/`), saved map (`maps/`), RViz configs |
-| `greenhouse_behavior` | Python nodes: WASD teleop (later: mission, battery, harvest) |
+| `greenhouse_navigation` | Mapping, localization, EKF and navigation launch files, parameters, saved map and RViz configs |
+| `greenhouse_behavior` | Python nodes: WASD teleop, sensor covariance, virtual battery and charging (later: mission, harvest) |
 
 ## World
 
@@ -58,7 +59,13 @@ All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
 | `/camera/image_raw` | `sensor_msgs/msg/Image` | Gazebo → ROS | `camera_optical_link`, faces right |
 | `/bumper` | `ros_gz_interfaces/msg/Contacts` | Gazebo → ROS | front bumper contacts |
 | `/cmd_vel` | `geometry_msgs/msg/Twist` | ROS → Gazebo | velocity command |
-| `/map` | `nav_msgs/msg/OccupancyGrid` | slam_toolbox | `map`, mapping mode |
+| `/map` | `nav_msgs/msg/OccupancyGrid` | SLAM / Map Server | `map` |
+| `/amcl_pose` | `geometry_msgs/msg/PoseWithCovarianceStamped` | AMCL | Estimated global pose |
+| `/particle_cloud` | `nav2_msgs/msg/ParticleCloud` | AMCL | Localization particles |
+| `/odom/with_covariance` | `nav_msgs/msg/Odometry` | Sensor covariance node | Odometry input for EKF |
+| `/imu/with_covariance` | `sensor_msgs/msg/Imu` | Sensor covariance node | IMU input for EKF |
+| `/odometry/filtered` | `nav_msgs/msg/Odometry` | EKF | Fused odometry |
+| `/battery_state` | `sensor_msgs/msg/BatteryState` | Battery node | Battery level and charging status |
 
 TF tree: `map → odom → base_footprint → base_link → {chassis, wheels, lidar_link, imu_link,
 camera_link → camera_optical_link, bumper_link}`.
@@ -66,7 +73,7 @@ camera_link → camera_optical_link, bumper_link}`.
 | Transform | Published by |
 |---|---|
 | `map → odom` | slam_toolbox (mapping), AMCL (navigation) |
-| `odom → base_footprint` | Gazebo DiffDrive plugin, ~30 Hz |
+| `odom → base_footprint` | Gazebo DiffDrive by default, or EKF when enabled |
 | `base_footprint → base_link → sensors` | robot_state_publisher (static, from the URDF) |
 | `base_link → wheels` | robot_state_publisher from `/joint_states`, ~21 Hz |
 
@@ -103,7 +110,8 @@ Gazebo + RViz with the `odom` frame fixed:
 ros2 launch greenhouse_bringup sim.launch.py
 ```
 Launch arguments: `headless:=true` (no Gazebo GUI), `rviz:=false`, `rviz_config:=<file>`,
-`x:=` `y:=` `yaw:=` (spawn pose), `world:=` (another world file).
+`x:=` `y:=` `yaw:=` (spawn pose), `world:=` (another world file),
+`bridge_odom_tf:=false` (use EKF as the odometry TF publisher).
 
 ### 1. Mapping
 
@@ -150,7 +158,230 @@ scan matching and loop closure). Values not listed keep the slam_toolbox default
 | `distance_variance_penalty` / `angle_variance_penalty` | 0.3 / 0.6 (0.5 / 1.0) | The corridor looks the same along its length: trust odometry more during scan matching |
 | `loop_search_maximum_distance`, `loop_match_minimum_chain_size`, `loop_match_minimum_response_fine` | 2.0 m, 15, 0.6 (3.0, 10, 0.45) | Hall A and B are similar on purpose: only accept nearby, long and strong loop closures |
 
-### 2. Localization and 3. Navigation
+### 2. Localization and sensor fusion
+
+Localization uses the saved occupancy grid map, AMCL and an Extended Kalman Filter
+(EKF). AMCL estimates the global robot pose using lidar scans and odometry.
+
+#### Running localization
+
+Run each command in a separate terminal. Source the ROS and workspace setup
+files in every terminal.
+
+Terminal 1 - Simulation:
+
+```bash
+ros2 launch greenhouse_bringup sim.launch.py headless:=true rviz:=false bridge_odom_tf:=false
+```
+
+Terminal 2 - Map Server and AMCL:
+
+```bash
+ros2 launch greenhouse_navigation localization.launch.py map:="$PWD/src/greenhouse_navigation/maps/greenhouse.yaml"
+```
+
+Terminal 3 - EKF:
+
+```bash
+ros2 launch greenhouse_navigation ekf.launch.py publish_tf:=true
+```
+
+Terminal 4 - RViz:
+
+```bash
+rviz2 -d src/greenhouse_navigation/rviz/localization.rviz --ros-args -p use_sim_time:=true
+```
+
+On a virtual machine, use `LIBGL_ALWAYS_SOFTWARE=1` before the RViz command
+if hardware rendering causes problems.
+
+Terminal 5 - Manual control:
+
+```bash
+ros2 run greenhouse_behavior wasd_teleop
+```
+
+Run the commands from the repository root.
+
+Use the 2D Pose Estimate tool in RViz to initialize the robot near its
+actual position. The charging station is approximately at (0, 0) in
+the saved map.
+
+#### AMCL configuration
+
+Configuration file: `src/greenhouse_navigation/config/amcl.yaml`.
+
+| Parameter | Value |
+|---|---|
+| Global frame | `map` |
+| Odometry frame | `odom` |
+| Robot base frame | `base_footprint` |
+| Laser topic | `/scan` |
+| Minimum particles | 1000 |
+| Maximum particles | 5000 |
+| Laser model | Likelihood field |
+| Motion model | Differential drive |
+| Minimum update distance | 0.10 m |
+| Minimum update angle | 0.15 rad |
+
+The particle cloud is displayed in RViz using Best Effort reliability.
+
+#### Global localization and recovery
+
+An incorrect initial pose can be assigned using RViz.
+
+Redistribute AMCL particles across the map:
+
+```bash
+ros2 service call /reinitialize_global_localization std_srvs/srv/Empty "{}"
+```
+
+Request an update without moving:
+
+```bash
+ros2 service call /request_nomotion_update std_srvs/srv/Empty "{}"
+```
+
+Drive slowly to collect additional lidar observations.
+
+The recovery experiment showed that stationary observations were not
+sufficient to resolve all pose ambiguities. After moving the robot,
+AMCL converged near the correct pose in the charging room.
+
+Global localization was triggered manually. Automatic kidnapped-robot
+detection is not implemented. Similar greenhouse rooms can create
+localization ambiguity.
+
+#### Extended Kalman Filter
+
+The EKF combines wheel odometry and IMU measurements in 2D mode.
+
+- Wheel odometry provides linear velocity measurements.
+- The IMU provides yaw and yaw rate.
+- The sensor covariance node supplies covariance values for inputs
+  that originally have zero covariance.
+- These covariance values are simulation assumptions, not sensor calibration.
+- The filtered odometry is published on `/odometry/filtered`.
+
+Configuration file: `src/greenhouse_navigation/config/ekf.yaml`.
+
+When EKF TF publishing is enabled, disable the Gazebo odometry TF
+publisher using `bridge_odom_tf:=false`.
+
+The resulting TF chain is:
+
+```text
+map -- AMCL --> odom -- EKF --> base_footprint
+```
+
+The original `/odom` topic remains available for comparison.
+
+Useful monitoring commands:
+
+```bash
+ros2 topic echo /odom --once
+ros2 topic echo /odometry/filtered --once
+ros2 topic echo /amcl_pose --once
+ros2 run tf2_ros tf2_echo map base_footprint --ros-args -p use_sim_time:=true
+```
+
+#### Odometry experiment
+
+Wheel odometry and EKF odometry were compared against the Gazebo
+ground-truth pose in one continuous driving experiment.
+
+| Measurement | Raw odometry error | EKF error |
+|---|---:|---:|
+| First straight segment | 1.41 cm | 1.25 cm |
+| Heading after a right turn | 0.74 degrees | Approximately 0 degrees |
+| Final straight segment displacement | 2.55 cm | 0.36 cm |
+| Final accumulated position | 20.10 cm | 17.87 cm |
+
+The final accumulated position error decreased by approximately 11%.
+The IMU improved heading estimation, but wheel slip during turns still
+caused position error.
+
+These measurements come from a single simulation experiment and
+should not be treated as general accuracy guarantees.
+
+### Virtual battery and charging
+
+The battery node models battery consumption based on traveled distance
+and elapsed simulation time.
+
+Start the battery node in a separate terminal:
+
+```bash
+ros2 launch greenhouse_behavior battery.launch.py
+```
+
+| Parameter | Value |
+|---|---|
+| Initial battery level | 100% |
+| Low battery threshold | 20% |
+| Distance consumption | 0.5 percentage points per meter |
+| Time consumption | 0.05 percentage points per second |
+| Charging rate | 2 percentage points per second |
+| Charging station position | Map (0, 0) |
+| Charging radius | 0.35 m |
+| Charging orientation tolerance | 30 degrees |
+| Publication frequency | 1 Hz (simulation time) |
+
+Charging starts when the robot is within the charging radius, has the
+correct orientation and is stationary. The charging location is
+determined using the map-to-base TF transform.
+
+This is a virtual proximity-based charging system, not a physical
+electrical contact simulation.
+
+Monitor battery state:
+
+```bash
+ros2 topic echo /battery_state --once
+```
+
+Manually lower the battery to 15% for demonstration:
+
+```bash
+ros2 service call /battery/set_low std_srvs/srv/Trigger "{}"
+```
+
+Call this service away from the charging station to demonstrate
+low-battery behavior without immediate recharging.
+
+Battery state interface:
+
+| Field | Value |
+|---|---|
+| `percentage` | Fraction between 0.0 and 1.0 |
+| `power_supply_status` | 1: Charging |
+| `power_supply_status` | 2: Discharging |
+| `power_supply_status` | 3: Not charging |
+| `power_supply_status` | 4: Full |
+
+#### Battery simulation results
+
+| Test | Result |
+|---|---|
+| Idle consumption over 11 simulated seconds | 0.55 percentage points |
+| Consumption over 23 seconds and 1.139 m | 1.719 percentage points |
+| Low battery warning below 20% | Passed |
+| Charging station detection | Passed |
+| Charging over 9 simulated seconds | 49.35% to 67.35% |
+| Full charge | 100%, status 4 |
+| Leaving the charging station | Discharging, status 2 |
+| Automated battery unit tests | 9/9 passed |
+
+Run the battery unit tests:
+
+```bash
+python3 -m pytest src/greenhouse_behavior/test/test_battery_node.py -v
+```
+
+The unit tests verify battery calculations and state transitions.
+Dock detection was tested separately in the running simulation.
+
+### 3. Planning and navigation
 
 To do: `navigation.launch.py` (saved map + AMCL + Nav2 + RViz). It currently starts the
 simulation with the navigation RViz config only.

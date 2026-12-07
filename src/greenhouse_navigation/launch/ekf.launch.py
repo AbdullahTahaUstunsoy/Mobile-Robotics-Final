@@ -6,18 +6,16 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, RegisterEventHandler
 from launch.events import matches_action
-from launch_ros.actions import LifecycleNode, Node
 from launch.substitutions import LaunchConfiguration
-from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.actions import LifecycleNode, Node
 from launch_ros.event_handlers import OnStateTransition
 from launch_ros.events.lifecycle import ChangeState
+from launch_ros.parameter_descriptions import ParameterValue
 from lifecycle_msgs.msg import Transition
 
 
 def generate_launch_description():
-    package_share = get_package_share_directory(
-        "greenhouse_navigation"
-    )
+    package_share = get_package_share_directory("greenhouse_navigation")
 
     covariance_node = Node(
         package="greenhouse_behavior",
@@ -34,9 +32,7 @@ def generate_launch_description():
         namespace="",
         parameters=[
             os.path.join(package_share, "config", "ekf.yaml"),
-            {"publish_tf": ParameterValue(
-                LaunchConfiguration("publish_tf"), value_type=bool
-            )}
+            {"publish_tf": ParameterValue(LaunchConfiguration("publish_tf"), value_type=bool)},
         ],
         output="screen",
     )
@@ -64,13 +60,12 @@ def generate_launch_description():
         )
     )
 
-    return LaunchDescription([
-        DeclareLaunchArgument(
-            "publish_tf", default_value="false",
-            choices=["true", "false"]
-        ),
-        covariance_node,
-        activate,
-        ekf_node,
-        configure,
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument("publish_tf", default_value="false", choices=["true", "false"]),
+            covariance_node,
+            activate,
+            ekf_node,
+            configure,
+        ]
+    )
