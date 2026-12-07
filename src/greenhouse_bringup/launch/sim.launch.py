@@ -35,6 +35,7 @@ def generate_launch_description():
     x = LaunchConfiguration("x")
     y = LaunchConfiguration("y")
     yaw = LaunchConfiguration("yaw")
+    bridge_odom_tf = LaunchConfiguration("bridge_odom_tf")
 
     xacro_file = os.path.join(description_share, "urdf", "greenhouse_bot.urdf.xacro")
     # Process xacro in Python (a shell 'xacro <path>' command breaks on paths with spaces)
@@ -88,6 +89,12 @@ def generate_launch_description():
     bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
+        remappings=[
+            ("/tf", PythonExpression([
+                "'/tf' if '", bridge_odom_tf,
+                "' == 'true' else '/tf/gazebo_raw'"
+            ])),
+        ],
         parameters=[
             {
                 "config_file": os.path.join(bringup_share, "config", "bridge.yaml"),
@@ -121,6 +128,11 @@ def generate_launch_description():
                 "rviz_config",
                 default_value=os.path.join(bringup_share, "rviz", "sim.rviz"),
                 description="RViz config file",
+            ),
+            DeclareLaunchArgument(
+                "bridge_odom_tf", default_value="true",
+                choices=["true", "false"],
+                description="Publish Gazebo odometry TF on /tf",
             ),
             # Parked at the charging dock (west wall of the charging room), facing east
             DeclareLaunchArgument("x", default_value="0.9"),

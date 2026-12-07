@@ -18,6 +18,7 @@ setup(
     license="MIT",
     entry_points={
         "console_scripts": [
+            "sensor_covariance = greenhouse_behavior.sensor_covariance_node:main",
             "wasd_teleop = greenhouse_behavior.wasd_teleop_node:main",
         ],
     },
