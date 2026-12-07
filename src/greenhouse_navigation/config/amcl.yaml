@@ -1,0 +1,47 @@
+amcl:
+  ros__parameters:
+    use_sim_time: true
+
+    # TF frames
+    global_frame_id: "map"
+    odom_frame_id: "odom"
+    base_frame_id: "base_footprint"
+    tf_broadcast: true
+    transform_tolerance: 1.0
+
+    # LiDAR settings
+    scan_topic: "/scan"
+    laser_min_range: 0.25
+    laser_max_range: 8.0
+    laser_model_type: "likelihood_field"
+    max_beams: 60
+
+    # Particle filter
+    min_particles: 1000
+    max_particles: 5000
+    pf_err: 0.05
+    pf_z: 0.99
+    resample_interval: 1
+
+    # Motion model
+    robot_model_type: "nav2_amcl::DifferentialMotionModel"
+    alpha1: 0.3
+    alpha2: 0.2
+    alpha3: 0.2
+    alpha4: 0.3
+    alpha5: 0.2
+
+    update_min_d: 0.10
+    update_min_a: 0.15
+
+    # Recovery settings
+    recovery_alpha_fast: 0.1
+    recovery_alpha_slow: 0.001
+
+    set_initial_pose: false
+
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    frame_id: "map"
+    topic_name: "map"
