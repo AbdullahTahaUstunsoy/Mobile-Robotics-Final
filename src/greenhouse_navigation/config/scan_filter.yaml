@@ -1,0 +1,22 @@
+# Removes the robot's own camera mast from the LiDAR scan: /scan -> /scan_filtered.
+#
+# The mast stands at x = 0, y = -0.105 in base_link (camera.xacro), 0.2 m behind the LiDAR, and
+# shows up as ~6 beams at about -152 deg, 0.21 m. Inside the footprint, those points made the
+# collision monitor stop the robot before it ever moved, and they marked a fake obstacle on the
+# costmaps. The box below covers the mast with a few centimetres to spare; the rest of the scan
+# is untouched.
+scan_to_scan_filter_chain:
+  ros__parameters:
+    use_sim_time: true
+    filter1:
+      name: camera_mast
+      type: laser_filters/LaserScanBoxFilter
+      params:
+        box_frame: base_link
+        min_x: -0.05
+        max_x: 0.05
+        min_y: -0.15
+        max_y: -0.06
+        min_z: -1.0
+        max_z: 1.0
+        invert: false
