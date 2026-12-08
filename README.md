@@ -7,6 +7,7 @@ greenhouse halls and the harvest delivery point.
 
 Scenario and design decisions: [docs/scenario.md](docs/scenario.md) (Turkish).
 Package choices: [docs/tech_stack.md](docs/tech_stack.md) (Turkish).
+Task division proposal (draft): [docs/task_division_proposal.pdf](docs/task_division_proposal.pdf).
 
 ## Status
 
@@ -15,7 +16,7 @@ Package choices: [docs/tech_stack.md](docs/tech_stack.md) (Turkish).
 | Simulation, world, robot, teleop | `greenhouse_bringup`, `greenhouse_description`, `greenhouse_behavior` | Done |
 | 1. Mapping | `slam_toolbox` | **Done**: `mapping.launch.py`, saved map in `greenhouse_navigation/maps/` |
 | 2. Localization | `nav2_amcl` (+ `robot_localization` EKF) | **Done**: AMCL, global localization and sensor fusion |
-| 3. Planning and navigation | Nav2 | To do |
+| 3. Planning and navigation | Nav2 | **Done**: NavFn (A*) + Regulated Pure Pursuit, 3-goal run tested |
 | Virtual battery and charging | `greenhouse_behavior` | **Done**: battery simulation, charging and 9 unit tests |
 
 ## Packages
@@ -87,11 +88,13 @@ sudo apt update && sudo apt full-upgrade -y
 sudo apt install -y ros-lyrical-ros-gz ros-lyrical-xacro ros-lyrical-robot-state-publisher \
   ros-lyrical-rviz2 ros-lyrical-navigation2 ros-lyrical-nav2-bringup \
   ros-lyrical-slam-toolbox ros-lyrical-nav2-map-server ros-lyrical-robot-localization \
-  ros-lyrical-rqt-tf-tree
+  ros-lyrical-nav2-rviz-plugins ros-lyrical-rqt-tf-tree python3-pytest
 
 git clone https://github.com/AbdullahTahaUstunsoy/Mobile-Robotics-Final.git
 cd Mobile-Robotics-Final
 source /opt/ros/lyrical/setup.bash
+# Installs anything still missing that a package.xml declares; reports nothing if all are present
+rosdep install --from-paths src --ignore-src -y --rosdistro lyrical
 colcon build --symlink-install
 source install/setup.bash
 ```
@@ -383,11 +386,61 @@ Dock detection was tested separately in the running simulation.
 
 ### 3. Planning and navigation
 
-To do: `navigation.launch.py` (saved map + AMCL + Nav2 + RViz). It currently starts the
-simulation with the navigation RViz config only.
+One launch starts everything: simulation, EKF, map server + AMCL (started at the dock pose, no
+"2D Pose Estimate" needed), the LiDAR filter, Nav2 and RViz.
 ```bash
 ros2 launch greenhouse_navigation navigation.launch.py
 ```
+Launch arguments: `map:=<yaml>` (default: the saved map), `params_file:=<yaml>` (default:
+`config/nav2.yaml`), `headless:=true`, `rviz:=false`. Nav2 comes up about 8 s after launch
+(`lifecycle_manager_navigation: Managed nodes are active`). Then send a goal with **Nav2 Goal**
+in RViz.
+
+#### Goals from the command line
+
+Map frame = world frame shifted by the dock position: `map = world - (0.9, 4.0)`.
+
+| Goal | World (x, y) | Map (x, y) |
+|---|---|---|
+| Charging dock | (0.9, 4.0) | (0.0, 0.0) |
+| Hall A, aisle between rows 2 and 3 | (9.3, 4.3) | (8.4, 0.3) |
+| Hall B, aisle between rows 1 and 2 | (7.1, -4.3) | (6.2, -8.3) |
+| Delivery point | (2.0, -4.0) | (1.1, -8.0) |
+
+One goal:
+```bash
+ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
+  "{pose: {header: {frame_id: map}, pose: {position: {x: 8.4, y: 0.3}, orientation: {z: 0.7071, w: 0.7071}}}}"
+```
+Three goals in a row (hall B, delivery point, back to the dock):
+```bash
+ros2 action send_goal /follow_waypoints nav2_msgs/action/FollowWaypoints "{poses: [
+  {header: {frame_id: map}, pose: {position: {x: 6.2, y: -8.3}, orientation: {z: -0.7071, w: 0.7071}}},
+  {header: {frame_id: map}, pose: {position: {x: 1.1, y: -8.0}, orientation: {z: 1.0, w: 0.0}}},
+  {header: {frame_id: map}, pose: {position: {x: 0.0, y: 0.0}, orientation: {w: 1.0}}}]}"
+```
+Tested results: dock to hall A in 49 s; the three-goal run in 108 s with no missed waypoints and
+no recovery behaviour.
+
+#### Nav2 configuration
+
+Configuration file: `src/greenhouse_navigation/config/nav2.yaml` (derived from the Nav2 1.5.3
+defaults in `nav2_bringup`; the reasons are in the file's comments).
+
+| Part | Choice |
+|---|---|
+| Global planner | NavFn with A* |
+| Controller | Regulated Pure Pursuit, 0.4 m/s and 1.0 rad/s max, rotates in place to face the path |
+| Robot shape | Footprint polygon 0.59 x 0.36 m (with bumper), not a circle |
+| Costmaps | Global: static + obstacle + inflation; local (4 x 4 m rolling): obstacle + inflation |
+| Inflation | 0.55 m, cost scaling 3.5 (keeps a free lane through the 1.5 m doors) |
+| Velocity pipeline | controller -> velocity smoother -> collision monitor -> `/cmd_vel` (`Twist`, not stamped) |
+| Recoveries | Default behavior tree: clear costmaps, spin, wait, back up |
+
+The LiDAR sees the robot's own camera mast (about 6 beams at 0.21 m, behind on the right).
+`laser_filters` removes it with a box filter (`config/scan_filter.yaml`), and Nav2 reads
+`/scan_filtered`. Without it the collision monitor finds points inside the footprint and never
+lets the robot move. AMCL keeps `/scan`; its `laser_min_range: 0.25` already skips the mast.
 
 ## Troubleshooting
 
@@ -396,6 +449,17 @@ ros2 launch greenhouse_navigation navigation.launch.py
   newer ROS core packages than the installed ones. Upgrade everything and rebuild:
   `sudo apt update && sudo apt full-upgrade -y`, then
   `rm -rf build install log && colcon build --symlink-install`.
+- **`colcon build` fails with `[Errno 17] File exists: .../build/<pkg>/resource/<pkg>`:** stale
+  symlinks from an earlier `--symlink-install` build of a Python package. Remove only that
+  package's build output and rebuild: `rm -rf build/<pkg> install/<pkg> && colcon build --symlink-install`.
+- **Nav2 goal aborts with `Failed to make progress` and the robot does not move:** check
+  that only one simulation runs (`pgrep -a gz-sim-main`). A Gazebo left over from an earlier run
+  publishes on the same topics, and `/scan` and `/clock` then come from different worlds (logs
+  show `timestamps differ` or `Message Filter dropping message`). Kill it and relaunch.
+- **`headless:=true` crashes Gazebo (exit code 139, `OpenGL 3.3 is not supported`):** headless
+  rendering could not create an OpenGL context. On a laptop with an NVIDIA GPU this happened after
+  a driver upgrade without reboot (`nvidia-smi`: `Driver/library version mismatch`): reboot. Until
+  then, run with the Gazebo window (leave `headless` at its default).
 - **RViz shows `Global Status: Error` / `Frame [map] does not exist`:** nothing publishes
   `map → odom`, so SLAM (or later AMCL) is not running. Check the launch terminal for errors and
   `ros2 node list | grep slam`.

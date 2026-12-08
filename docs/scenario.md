@@ -146,7 +146,7 @@ Mobile-Robotics-Final/
 ```
 **İskelet bitti sayılması için:** `colcon build` temiz; robot yeni dünyada açılıyor ve teleop ile sürülüyor; `/scan`, `/odom`, `/tf`, `/clock` geliyor; TF `odom → base_footprint → base_link → lidar_link`.
 
-**İş bölümü önerisi (henüz kesinleşmedi):**
+**İş bölümü önerisi (henüz kesinleşmedi; ayrıntılı İngilizce hali: `docs/task_division_proposal.pdf`):**
 - **P1:** dünya + haritalama (slam_toolbox, `mapping.launch.py`, harita kaydı)
 - **P2:** konum belirleme (map_server + AMCL, yanlış poz testi), EKF, sanal pil
 - **P3:** navigasyon (Nav2 ayarı, costmap, footprint, `navigation.launch.py`), görev durum makinesi, yeni engel
