@@ -7,6 +7,7 @@ greenhouse halls and the harvest delivery point.
 
 Scenario and design decisions: [docs/scenario.md](docs/scenario.md) (Turkish).
 Package choices: [docs/tech_stack.md](docs/tech_stack.md) (Turkish).
+Task division proposal (draft): [docs/task_division_proposal.pdf](docs/task_division_proposal.pdf).
 
 ## Status
 
