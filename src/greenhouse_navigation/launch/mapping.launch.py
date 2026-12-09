@@ -7,7 +7,7 @@ Save the map from the repository root:
         --ros-args -p use_sim_time:=true
 """
 
-import os #Klasör ve dosya adlarını doğru şekilde birleştirmek: os.path.join("a", "b") → a/b
+import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
