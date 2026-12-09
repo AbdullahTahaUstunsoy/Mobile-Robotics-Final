@@ -1,0 +1,30 @@
+[35.0 sim s] Battery: 100.00% | Status: 4
+[35.0 sim s] TEST START: Battery fully charged
+[35.0 sim s] Sending goal: (8.4, 0.3)
+[36.0 sim s] Battery: 99.95% | Status: 2
+[40.6 sim s] Waiting... Battery: 99.14%
+[41.0 sim s] LOW BATTERY: 14.93%
+[41.0 sim s] MISSION CANCELLED
+[41.0 sim s] RETURNING TO CHARGING STATION
+[41.0 sim s] Sending goal: (0.0, 0.0)
+[47.9 sim s] Waiting... Battery: 14.28%
+[53.2 sim s] DOCK GOAL REACHED
+[54.0 sim s] Battery: 15.38% | Status: 1
+[54.0 sim s] CHARGING DETECTED: 15.38%
+[61.6 sim s] Waiting... Battery: 29.38%
+[69.4 sim s] Waiting... Battery: 45.38%
+[77.1 sim s] Waiting... Battery: 61.38%
+[84.6 sim s] Waiting... Battery: 75.38%
+[92.5 sim s] Waiting... Battery: 91.38%
+[97.0 sim s] Battery: 100.00% | Status: 4
+[97.0 sim s] BATTERY FULLY CHARGED: 100%
+[97.0 sim s] RESUMING ORIGINAL MISSION
+[97.0 sim s] Sending goal: (8.4, 0.3)
+[98.0 sim s] Battery: 99.91% | Status: 2
+[103.3 sim s] Waiting... Battery: 98.77%
+[110.0 sim s] Waiting... Battery: 97.08%
+[116.9 sim s] Waiting... Battery: 95.58%
+[123.8 sim s] Waiting... Battery: 93.83%
+[131.0 sim s] Waiting... Battery: 91.85%
+[137.2 sim s] ORIGINAL MISSION COMPLETED
+[137.2 sim s] INTEGRATION TEST PASSED
