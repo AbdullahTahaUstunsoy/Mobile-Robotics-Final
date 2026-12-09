@@ -384,6 +384,26 @@ python3 -m pytest src/greenhouse_behavior/test/test_battery_node.py -v
 The unit tests verify battery calculations and state transitions.
 Dock detection was tested separately in the running simulation.
 
+#### Sound effects (optional)
+
+With `play_sound: true` the harvest node plays a pop for every apple, a rising chime when a row
+is done or the crate is full, and a falling one at unloading. The sounds are synthesized in
+`harvest_sound.py` (no audio files) and played with `paplay`. Off by default.
+
+In Docker the container reaches the host's PulseAudio over TCP (container on the host network):
+```bash
+# host, once per login (like xhost): accept local connections only
+pactl load-module module-native-protocol-tcp listen=127.0.0.1 port=4713 auth-anonymous=1
+# container, once
+apt install -y pulseaudio-utils
+echo 'export PULSE_SERVER=tcp:127.0.0.1:4713' >> ~/.bashrc && source ~/.bashrc
+pactl info | grep "Server Name"        # reaches the host: sound works
+# run
+ros2 run greenhouse_behavior harvest --ros-args \
+  --params-file $(ros2 pkg prefix greenhouse_behavior)/share/greenhouse_behavior/config/harvest.yaml \
+  -p play_sound:=true
+```
+
 ### 3. Planning and navigation
 
 One launch starts everything: simulation, EKF, map server + AMCL (started at the dock pose, no

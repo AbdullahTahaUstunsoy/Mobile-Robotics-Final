@@ -15,3 +15,4 @@ harvest_node:
     apple_mass_kg: 0.2
     crate_capacity_kg: 3.0     # 15 apples: the crate fills up after three rows
     seconds_per_apple: 1.0
+    play_sound: false          # true: pop per apple, chime when done (needs paplay, see README)

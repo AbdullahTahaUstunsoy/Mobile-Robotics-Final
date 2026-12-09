@@ -1,5 +1,5 @@
 # slam_toolbox (online async). Values not listed here keep slam_toolbox defaults.
-slam_toolbox:
+slam_toolbox: #parametrelerin hangi node'a ait olduğunu söylüyor: node adı slam_toolbox.
   ros__parameters:
     use_sim_time: true
     solver_plugin: solver_plugins::CeresSolver

@@ -24,6 +24,7 @@ from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from greenhouse_behavior.harvest_model import HarvestModel, Station
+from greenhouse_behavior.harvest_sound import make_player
 
 
 class HarvestNode(Node):
@@ -49,6 +50,9 @@ class HarvestNode(Node):
             crate_capacity_kg=self.declare_parameter("crate_capacity_kg", 3.0).value,
         )
         self.current_row = None  # name of the row being harvested, None when idle
+        self.sound = make_player(
+            self.declare_parameter("play_sound", False).value, self.get_logger()
+        )
 
         self.tf_buffer = Buffer(node=self)
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -110,6 +114,7 @@ class HarvestNode(Node):
         row = self.current_row
         if self.model.pick_one(row):
             self.publish_crate()
+            self.sound.play("pop")
         if self.model.remaining[row] == 0:
             self.finish(f"DONE {row} CRATE_FULL" if self.model.full else f"DONE {row}")
         elif self.model.full:
@@ -118,6 +123,7 @@ class HarvestNode(Node):
     def finish(self, status):
         self.current_row = None
         self.publish_status(status)
+        self.sound.play("chime")
         self.get_logger().info(
             f"{status}: crate {self.model.apples_in_crate} apples, {self.model.weight_kg:.1f} kg."
         )
@@ -138,6 +144,7 @@ class HarvestNode(Node):
 
         count = self.model.unload()
         self.publish_crate()
+        self.sound.play("unload")
         self.publish_status("IDLE")
         response.success = True
         response.message = f"Unloaded {count} apples ({self.model.delivered} delivered in total)."
