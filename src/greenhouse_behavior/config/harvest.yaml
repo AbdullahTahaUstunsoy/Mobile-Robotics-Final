@@ -1,0 +1,17 @@
+# Simulated harvest. Stations are aisle points next to each planter row, in the map frame
+# (map = world - (0.9, 4.0)). The robot stands in the aisle west of the row, facing north.
+harvest_node:
+  ros__parameters:
+    use_sim_time: true
+    station_names: [hall_a_row_0, hall_a_row_1, hall_a_row_2, hall_a_row_3,
+                    hall_b_row_0, hall_b_row_1, hall_b_row_2]
+    station_x: [4.0, 6.2, 8.4, 10.6, 4.0, 6.2, 8.4]
+    station_y: [0.3, 0.3, 0.3, 0.3, -8.3, -8.3, -8.3]
+    station_radius: 0.6        # m, robot must stand this close to a station to harvest
+    delivery_x: 1.1            # delivery point (map frame)
+    delivery_y: -8.0
+    delivery_radius: 0.8
+    apples_per_row: 5
+    apple_mass_kg: 0.2
+    crate_capacity_kg: 3.0     # 15 apples: the crate fills up after three rows
+    seconds_per_apple: 1.0
