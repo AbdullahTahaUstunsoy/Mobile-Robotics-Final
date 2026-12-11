@@ -114,6 +114,20 @@ Visualization Manager:
       Shape: Arrow
       Color: 0; 255; 0
       Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Detected apples
+      Enabled: true
+      Topic:
+        Value: /apple_detector/markers
+      Value: true
+    - Class: rviz_default_plugins/Image
+      Name: Apple detection
+      Enabled: true
+      Topic:
+        Value: /apple_detector/debug_image
+        Reliability Policy: Reliable
+      Normalize Range: true
+      Value: true
   Global Options:
     Fixed Frame: map
     Background Color: 48; 48; 48

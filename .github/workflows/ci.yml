@@ -43,9 +43,10 @@ jobs:
           source /opt/ros/lyrical/setup.bash
           colcon build --event-handlers console_cohesion+
 
-      # The generated world must match tools/generate_world.py
+      # The generated world and harvest lanes must match tools/generate_world.py
       - name: World is up to date
         run: |
           python3 tools/generate_world.py
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git diff --exit-code src/greenhouse_bringup/worlds/
+          git diff --exit-code src/greenhouse_bringup/worlds/ \
+            src/greenhouse_behavior/config/harvest_lanes.yaml
