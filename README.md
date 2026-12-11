@@ -103,6 +103,10 @@ apples stayed in the crate during a Nav2 drive from the dock to hall A.
 Backup plan: `source:=count` computes the weight from `/crate/apple_count` (`std_msgs/Int32`,
 from the harvest node) instead of the sensor; the mission node sees the same topics.
 
+Try it: with `navigation.launch.py` and `crate_weight.launch.py` running, `python3
+tools/crate_demo.py` drops 5 apples into the crate one by one, drives to hall A with Nav2 and
+checks the weight at every step (prints PASS/FAIL; `--apples N`, `--no-drive`, `--goal X Y`).
+
 ## Robot interface
 
 All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
