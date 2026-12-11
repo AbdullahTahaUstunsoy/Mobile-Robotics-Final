@@ -23,10 +23,10 @@ Task division proposal (draft): [docs/task_division_proposal.pdf](docs/task_divi
 
 | Package | Contents |
 |---|---|
-| `greenhouse_description` | Robot URDF/xacro (base, lidar, IMU, camera, bumper, Gazebo plugins) |
+| `greenhouse_description` | Robot URDF/xacro (base, lidar, IMU, camera, bumper, harvest crate with weight sensor, Gazebo plugins) |
 | `greenhouse_bringup` | Greenhouse complex world, ros_gz bridge, `sim.launch.py` |
 | `greenhouse_navigation` | Mapping, localization, EKF and navigation launch files, parameters, saved map and RViz configs |
-| `greenhouse_behavior` | Python nodes: WASD teleop, sensor covariance, virtual battery and charging (later: mission, harvest) |
+| `greenhouse_behavior` | Python nodes: WASD teleop, sensor covariance, virtual battery and charging, apple detection, crate weight (later: mission, harvest) |
 
 ## World
 
@@ -81,6 +81,28 @@ in pixels`), so the markers sit roughly on the apples (to about 0.1 m). The RViz
 Thresholds are parameters of the node; the colors measured in the simulation are in
 `test_apple_detection.py` (shaded west faces and sunlit east faces).
 
+#### Crate and weight sensor
+
+The robot carries a crate (0.24 × 0.21 × 0.10 m, 0.5 kg) on the rear of its top plate, inside the
+chassis outline, so the Nav2 footprint did not change. A force/torque sensor on the fixed
+`crate_joint` measures what the crate pushes on the chassis (`preserveFixedJoint` keeps the joint
+through URDF→SDF). `crate_weight` turns it into the load in kg:
+```bash
+ros2 launch greenhouse_behavior crate_weight.launch.py
+```
+| Topic | Type | Content |
+|---|---|---|
+| `/crate/wrench` | `geometry_msgs/WrenchStamped` | raw sensor, 30 Hz (crate + apples) |
+| `/crate/weight` | `std_msgs/Float32` | load in kg without the crate, 5 Hz |
+| `/crate/full` | `std_msgs/Bool` | latched; true from 5 apples (`full_weight_kg: 0.75`, apple 0.15 kg) |
+
+While the robot accelerates or turns, the apples roll against the walls and the raw force swings by
+about one apple. The node takes the **median of the last second**, which removed these swings
+completely in the simulation. Every apple dropped into the crate added exactly 0.15 kg, and five
+apples stayed in the crate during a Nav2 drive from the dock to hall A.
+Backup plan: `source:=count` computes the weight from `/crate/apple_count` (`std_msgs/Int32`,
+from the harvest node) instead of the sensor; the mission node sees the same topics.
+
 ## Robot interface
 
 All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
@@ -102,9 +124,12 @@ All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
 | `/imu/with_covariance` | `sensor_msgs/msg/Imu` | Sensor covariance node | IMU input for EKF |
 | `/odometry/filtered` | `nav_msgs/msg/Odometry` | EKF | Fused odometry |
 | `/battery_state` | `sensor_msgs/msg/BatteryState` | Battery node | Battery level and charging status |
+| `/crate/wrench` | `geometry_msgs/msg/WrenchStamped` | Gazebo → ROS | crate force/torque sensor, 30 Hz |
+| `/crate/weight` | `std_msgs/msg/Float32` | Crate weight node | load in kg |
+| `/crate/full` | `std_msgs/msg/Bool` | Crate weight node | latched, true from 5 apples |
 
 TF tree: `map → odom → base_footprint → base_link → {chassis, wheels, lidar_link, imu_link,
-camera_link → camera_optical_link, bumper_link}`.
+camera_link → camera_optical_link, bumper_link, crate_link}`.
 
 | Transform | Published by |
 |---|---|
@@ -189,7 +214,7 @@ scan matching and loop closure). Values not listed keep the slam_toolbox default
 | Parameter | Value (default) | Why |
 |---|---|---|
 | `base_frame`, `odom_frame`, `map_frame`, `scan_topic` | `base_footprint`, `odom`, `map`, `/scan` | Frames and topic of our robot |
-| `min_laser_range` | 0.25 (0.0) | The camera mast is ~0.23 m from `lidar_link`; those rays are ignored |
+| `min_laser_range` | 0.25 (0.0) | The camera mast is ~0.23 m from `lidar_link`; SLAM also reads `/scan_filtered`, which drops the mast and the crate |
 | `max_laser_range` | 8.0 (20.0) | Range of our lidar |
 | `minimum_travel_distance` / `_heading` | 0.2 m / 0.2 rad (0.5 / 0.5) | Narrow rows and small rooms: add scans more often |
 | `map_update_interval` | 2.0 s (5.0) | See the map grow faster in RViz |
@@ -254,7 +279,7 @@ Configuration file: `src/greenhouse_navigation/config/amcl.yaml`.
 | Global frame | `map` |
 | Odometry frame | `odom` |
 | Robot base frame | `base_footprint` |
-| Laser topic | `/scan` |
+| Laser topic | `/scan_filtered` (without the camera mast and the crate) |
 | Minimum particles | 1000 |
 | Maximum particles | 5000 |
 | Laser model | Likelihood field |
@@ -472,10 +497,11 @@ defaults in `nav2_bringup`; the reasons are in the file's comments).
 | Velocity pipeline | controller -> velocity smoother -> collision monitor -> `/cmd_vel` (`Twist`, not stamped) |
 | Recoveries | Default behavior tree: clear costmaps, spin, wait, back up |
 
-The LiDAR sees the robot's own camera mast (about 6 beams at 0.21 m, behind on the right).
-`laser_filters` removes it with a box filter (`config/scan_filter.yaml`), and Nav2 reads
-`/scan_filtered`. Without it the collision monitor finds points inside the footprint and never
-lets the robot move. AMCL keeps `/scan`; its `laser_min_range: 0.25` already skips the mast.
+The LiDAR sees the robot's own camera mast (about 6 beams at 0.21 m, behind on the right) and
+the harvest crate (about 50 beams, 0.23–0.48 m behind). `laser_filters` removes both with box
+filters (`config/scan_filter.yaml`); `localization.launch.py` starts the filter, and AMCL and Nav2
+both read `/scan_filtered`. Without it the collision monitor finds points inside the footprint and
+never lets the robot move, and AMCL would match the crate walls against the map.
 
 ## Troubleshooting
 

@@ -60,3 +60,10 @@
   ros_type_name: sensor_msgs/msg/Imu
   gz_type_name: gz.msgs.IMU
   direction: GZ_TO_ROS
+
+# Crate force/torque sensor (crate_weight_node turns it into /crate/weight)
+- ros_topic_name: /crate/wrench
+  gz_topic_name: /crate/wrench
+  ros_type_name: geometry_msgs/msg/WrenchStamped
+  gz_type_name: gz.msgs.Wrench
+  direction: GZ_TO_ROS

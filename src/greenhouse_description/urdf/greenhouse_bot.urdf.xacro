@@ -112,4 +112,7 @@
 
   <xacro:include filename="$(find greenhouse_description)/urdf/imu.xacro"/>
 
+  <!-- Harvest crate with weight (force/torque) sensor -->
+  <xacro:include filename="$(find greenhouse_description)/urdf/crate.xacro"/>
+
 </robot>

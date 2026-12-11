@@ -51,6 +51,15 @@ def generate_launch_description():
                 output="screen",
                 parameters=[params_file, {"yaml_filename": map_file}],
             ),
+            # /scan -> /scan_filtered without the camera mast and the crate
+            # (config/scan_filter.yaml); AMCL and Nav2 (navigation.launch.py) both use it.
+            Node(
+                package="laser_filters",
+                executable="scan_to_scan_filter_chain",
+                output="screen",
+                parameters=[os.path.join(package_share, "config", "scan_filter.yaml")],
+                remappings=[("scan", "/scan"), ("scan_filtered", "/scan_filtered")],
+            ),
             Node(
                 package="nav2_amcl",
                 executable="amcl",
