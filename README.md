@@ -46,6 +46,41 @@ The robot starts at the charging dock (world x=0.9, y=4.0, yaw=0). The world fil
 edit `tools/generate_world.py` and run `python3 tools/generate_world.py`, never edit the `.sdf`
 by hand.
 
+#### Apples and harvest lanes
+
+Apples hang at random places on both long faces of every planter row: 57 in total, 40 ripe red
+ones (`apple_<lane>_<i>`, to harvest) and 17 unripe yellow-green ones (`unripe_<lane>_<i>`, to
+leave). Some faces have only unripe apples, so the robot must also pass rows without harvesting.
+The placement is random but seeded (`APPLE_SEED` in `tools/generate_world.py`), so the world file
+is reproducible and CI can check it. Every apple is its own static model, so the harvest can
+remove it by name. The apples are 4 cm spheres at 0.32-0.58 m, above the lidar scan plane, so the
+saved map is still valid.
+
+The camera looks to the robot's right, so the robot harvests a face by driving along it with the
+row on its right: north along a west face, south along an east face, 0.45 m from the planter.
+The generator also writes these **harvest lanes** (map frame) to
+`src/greenhouse_behavior/config/harvest_lanes.yaml`; CI checks that both generated files are
+up to date. `test_apples.py` checks that every apple is in the camera view from its lane.
+
+#### Apple detection
+
+`apple_detector` finds the apples in the camera image with HSV color masks (ported from the
+midterm color detection): red = ripe, yellow-green = unripe, and only round blobs count.
+```bash
+ros2 launch greenhouse_behavior apple_detector.launch.py
+```
+| Topic | Type | Content |
+|---|---|---|
+| `/apple_detected` | `vision_msgs/Detection2DArray` | every frame: one detection per apple, `class_id` `ripe` or `unripe`, box in pixels, position in the camera frame |
+| `/apple_detector/debug_image` | `sensor_msgs/Image` | camera image with the boxes and the color masks |
+| `/apple_detector/markers` | `visualization_msgs/MarkerArray` | a sphere per apple in 3D |
+
+The distance of an apple comes from its known size (pinhole model: `z = fx * 0.08 m / diameter
+in pixels`), so the markers sit roughly on the apples (to about 0.1 m). The RViz configuration of
+`navigation.launch.py` shows the **Apple detection** image and the **Detected apples** markers.
+Thresholds are parameters of the node; the colors measured in the simulation are in
+`test_apple_detection.py` (shaded west faces and sunlit east faces).
+
 ## Robot interface
 
 All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
