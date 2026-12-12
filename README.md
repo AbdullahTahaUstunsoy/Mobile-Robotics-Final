@@ -26,7 +26,7 @@ Task division proposal (draft): [docs/task_division_proposal.pdf](docs/task_divi
 | `greenhouse_description` | Robot URDF/xacro (base, lidar, IMU, camera, bumper, harvest crate with weight sensor, Gazebo plugins) |
 | `greenhouse_bringup` | Greenhouse complex world, ros_gz bridge, `sim.launch.py` |
 | `greenhouse_navigation` | Mapping, localization, EKF and navigation launch files, parameters, saved map and RViz configs |
-| `greenhouse_behavior` | Python nodes: WASD teleop, sensor covariance, virtual battery and charging, apple detection, crate weight (later: mission, harvest) |
+| `greenhouse_behavior` | Python nodes: WASD teleop, sensor covariance, virtual battery and charging, apple detection, crate weight, harvest (later: mission) |
 
 ## World
 
@@ -106,6 +106,38 @@ from the harvest node) instead of the sensor; the mission node sees the same top
 Try it: with `navigation.launch.py` and `crate_weight.launch.py` running, `python3
 tools/crate_demo.py` drops 5 apples into the crate one by one, drives to hall A with Nav2 and
 checks the weight at every step (prints PASS/FAIL; `--apples N`, `--no-drive`, `--goal X Y`).
+
+#### Harvest: picking apples into the crate
+
+`harvest` picks the **ripe** apples the camera sees and drops them into the crate; unripe apples
+stay on the tree. For each ripe detection on `/apple_detected` it finds the apple model in the
+world (camera point → `base_footprint` with TF → world), removes that model from the tree
+(`gz service .../remove`) and drops an apple into the crate (`gz service .../create`), where the
+force/torque sensor weighs it. Picking is a simulated arm: Gazebo's ground-truth robot pose is
+used only to name the picked apple and to place the new one in the crate. Optional sounds: a pop
+per apple, a chime when done (`play_sound:=true`, needs `paplay`; see `harvest_sound.py`).
+```bash
+ros2 launch greenhouse_behavior harvest.launch.py   # apple_detector + crate_weight + harvest
+# drive along a harvest lane (row on the robot's right), then:
+ros2 service call /harvest/start std_srvs/srv/Trigger
+ros2 service call /crate/unload std_srvs/srv/Trigger   # empty the crate (at the delivery point)
+```
+| Interface | Type | Meaning |
+|---|---|---|
+| `/harvest/start`, `/harvest/stop` | `std_srvs/srv/Trigger` | pick the ripe apples in view, one per second, until none is left in view or the crate is full |
+| `/crate/unload` | `std_srvs/srv/Trigger` | only within 0.8 m of the delivery point (1.1, −8.0): moves the crate apples onto the delivery table, count back to 0 |
+| `/harvest/status` | `std_msgs/msg/String` | latched: `IDLE`, `HARVESTING`, `DONE` (no ripe apple left in view), `CRATE_FULL` |
+| `/crate/apple_count` | `std_msgs/msg/Int32` | latched; also feeds `crate_weight source:=count` |
+
+Harvest whole rows: `tools/harvest_lane.py` drives the robot along harvest lanes with Nav2 and
+stops whenever the camera sees a ripe apple, calls `/harvest/start`, waits until the apples in
+view are picked and drives on. When the crate is full it stops, or with `--deliver` it drives to
+the delivery point, unloads onto the table and comes back to where it stopped.
+```bash
+python3 tools/harvest_lane.py hall_a2_west               # one lane (--list: all lane names)
+python3 tools/harvest_lane.py hall_a2_west hall_a2_east  # both faces of a row
+python3 tools/harvest_lane.py --deliver hall_a0_west hall_a0_east  # deliver when full
+```
 
 ## Robot interface
 
