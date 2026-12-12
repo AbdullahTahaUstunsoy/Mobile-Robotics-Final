@@ -105,6 +105,42 @@ def parse_robot_pose(pose_info_text, model_name):
     return value("x", position), value("y", position), yaw
 
 
+@dataclass(frozen=True)
+class Table:
+    """Top of the delivery table in the Gazebo world frame."""
+
+    x: float  # centre
+    y: float
+    top_z: float
+    size_x: float
+    size_y: float
+
+
+def load_table(sdf_text, model_name="delivery_point", link_name="table"):
+    """The delivery table (a box link of a static model, no rotation) from a world file."""
+    for model in ET.fromstring(sdf_text).iter("model"):
+        if model.get("name") != model_name:
+            continue
+        mx, my, mz = (float(v) for v in model.findtext("pose").split()[:3])
+        for link in model.iter("link"):
+            if link.get("name") != link_name:
+                continue
+            lx, ly, lz = (float(v) for v in link.findtext("pose").split()[:3])
+            sx, sy, sz = (float(v) for v in link.find("visual/geometry/box/size").text.split())
+            return Table(mx + lx, my + ly, mz + lz + sz / 2, sx, sy)
+    return None
+
+
+def table_slot(table, index, apple_radius=0.04, step=0.1, margin=0.08):
+    """World (x, y, z) of the index-th delivered apple: a grid on the table top, row by row."""
+    columns = max(1, int((table.size_x - 2 * margin) // step) + 1)
+    rows = max(1, int((table.size_y - 2 * margin) // step) + 1)
+    row, column = divmod(index % (columns * rows), columns)
+    x = table.x - table.size_x / 2 + margin + column * step
+    y = table.y - table.size_y / 2 + margin + row * step
+    return x, y, table.top_z + apple_radius
+
+
 class Orchard:
     """The apples still on the trees."""
 

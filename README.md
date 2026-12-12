@@ -125,16 +125,18 @@ ros2 service call /crate/unload std_srvs/srv/Trigger   # empty the crate (at the
 | Interface | Type | Meaning |
 |---|---|---|
 | `/harvest/start`, `/harvest/stop` | `std_srvs/srv/Trigger` | pick the ripe apples in view, one per second, until none is left in view or the crate is full |
-| `/crate/unload` | `std_srvs/srv/Trigger` | only within 0.8 m of the delivery point (1.1, −8.0): remove the crate apples from Gazebo, count back to 0 |
+| `/crate/unload` | `std_srvs/srv/Trigger` | only within 0.8 m of the delivery point (1.1, −8.0): moves the crate apples onto the delivery table, count back to 0 |
 | `/harvest/status` | `std_msgs/msg/String` | latched: `IDLE`, `HARVESTING`, `DONE` (no ripe apple left in view), `CRATE_FULL` |
 | `/crate/apple_count` | `std_msgs/msg/Int32` | latched; also feeds `crate_weight source:=count` |
 
 Harvest whole rows: `tools/harvest_lane.py` drives the robot along harvest lanes with Nav2 and
 stops whenever the camera sees a ripe apple, calls `/harvest/start`, waits until the apples in
-view are picked and drives on; it stops when the crate is full.
+view are picked and drives on. When the crate is full it stops, or with `--deliver` it drives to
+the delivery point, unloads onto the table and comes back to where it stopped.
 ```bash
 python3 tools/harvest_lane.py hall_a2_west               # one lane (--list: all lane names)
 python3 tools/harvest_lane.py hall_a2_west hall_a2_east  # both faces of a row
+python3 tools/harvest_lane.py --deliver hall_a0_west hall_a0_east  # deliver when full
 ```
 
 ## Robot interface

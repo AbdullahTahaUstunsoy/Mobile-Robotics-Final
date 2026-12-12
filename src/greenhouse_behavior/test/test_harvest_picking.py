@@ -12,8 +12,10 @@ from greenhouse_behavior.harvest_picking import (
     camera_to_world,
     fully_in_view,
     load_apples,
+    load_table,
     parse_robot_pose,
     rotate,
+    table_slot,
 )
 
 WORLD = Path(__file__).resolve().parents[2] / "greenhouse_bringup" / "worlds"
@@ -138,3 +140,14 @@ def test_fully_in_view_rejects_apples_cut_by_the_border():
     assert fully_in_view(320, 240, 40, 40, 640, 480)
     assert not fully_in_view(15, 240, 40, 40, 640, 480)  # cut on the left
     assert not fully_in_view(320, 470, 40, 40, 640, 480)  # cut at the bottom
+
+
+def test_delivery_table_and_slots():
+    table = load_table((WORLD / "greenhouse_complex.sdf").read_text())
+    # world: delivery_point model at (0.075, -4.0), table link +0.4 m, box 0.8 x 1.2 x 0.7
+    assert (table.x, table.y, table.top_z) == pytest.approx((0.475, -4.0, 0.7))
+    slots = [table_slot(table, i) for i in range(40)]
+    assert len(set(slots)) == 40  # every delivered apple gets its own spot
+    for x, y, z in slots:
+        assert abs(x - table.x) < table.size_x / 2 and abs(y - table.y) < table.size_y / 2
+        assert z == pytest.approx(0.74)

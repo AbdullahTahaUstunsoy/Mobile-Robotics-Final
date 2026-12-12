@@ -10,7 +10,7 @@ Services (std_srvs/Trigger):
     /harvest/start   pick the ripe apples in view, one per second, until none is left in view
                      or the crate is full
     /harvest/stop    stop picking
-    /crate/unload    empty the crate at the delivery point (removes the crate apples from Gazebo)
+    /crate/unload    at the delivery point: move the crate apples onto the delivery table
 Topics:
     /harvest/status     std_msgs/String  IDLE | HARVESTING | DONE | CRATE_FULL (latched)
     /crate/apple_count  std_msgs/Int32   apples in the crate (latched; crate_weight source:=count)
@@ -38,7 +38,9 @@ from greenhouse_behavior.harvest_picking import (
     camera_to_world,
     fully_in_view,
     load_apples,
+    load_table,
     parse_robot_pose,
+    table_slot,
 )
 from greenhouse_behavior.harvest_sound import make_player
 
@@ -53,6 +55,10 @@ CRATE_APPLE_SDF = (
     '<visual name="visual"><geometry><sphere><radius>0.04</radius></sphere></geometry>'
     "<material><ambient>0.8 0.05 0.05 1</ambient><diffuse>0.8 0.05 0.05 1</diffuse></material>"
     "</visual></link></model></sdf>"
+)
+# Delivered apples lie on the delivery table and do not move any more
+TABLE_APPLE_SDF = CRATE_APPLE_SDF.replace(
+    '<model name="{name}">', '<model name="{name}"><static>true</static>'
 )
 
 
@@ -83,7 +89,11 @@ class HarvestNode(Node):
         self.delivery_radius = self.declare_parameter("delivery_radius", 0.8).value
 
         with open(world_file) as f:
-            self.orchard = Orchard(load_apples(f.read()))
+            world_sdf = f.read()
+        self.orchard = Orchard(load_apples(world_sdf))
+        self.table = load_table(world_sdf)
+        if self.table is None:
+            self.get_logger().warning("No delivery table in the world: unloading only empties.")
         self.crate = Crate(self.declare_parameter("crate_capacity", 5).value)
         self.sound = make_player(
             self.declare_parameter("play_sound", False).value, self.get_logger()
@@ -182,15 +192,21 @@ class HarvestNode(Node):
                 f"({self.delivery[0]}, {self.delivery[1]}) first."
             )
             return response
+        first_slot = self.crate.delivered
         names = self.crate.unload()
-        for name in names:
+        stamp = int(self.now())
+        for i, name in enumerate(names):
             self.remove_model(name)
+            if self.table is not None:
+                x, y, z = table_slot(self.table, first_slot + i)
+                self.spawn(TABLE_APPLE_SDF, f"delivered_{stamp}_{i}", x, y, z)
         self.publish_count()
         self.sound.play("unload")
         self.publish_status("IDLE")
         response.success = True
         response.message = (
-            f"Unloaded {len(names)} apples ({self.crate.delivered} delivered in total)."
+            f"Unloaded {len(names)} apples onto the delivery table "
+            f"({self.crate.delivered} delivered in total)."
         )
         self.get_logger().info(response.message)
         return response
@@ -245,7 +261,7 @@ class HarvestNode(Node):
 
         crate_name = f"crate_{apple.name}"
         sx, sy = base_to_world(*self.crate.next_spot(), robot)
-        if not self.spawn_in_crate(crate_name, sx, sy):
+        if not self.spawn(CRATE_APPLE_SDF, crate_name, sx, sy, self.drop_z):
             self.get_logger().error(f"Picked {apple.name} but could not drop it into the crate.")
         self.crate.add(crate_name)
         self.publish_count()
@@ -298,13 +314,13 @@ class HarvestNode(Node):
         )  # fmt: skip
         return "true" in reply
 
-    def spawn_in_crate(self, name, x, y):
-        sdf = CRATE_APPLE_SDF.format(name=name, mass=self.apple_mass).replace('"', '\\"')
+    def spawn(self, template, name, x, y, z):
+        sdf = template.format(name=name, mass=self.apple_mass).replace('"', '\\"')
         reply = self.gz(
             "service", "-s", f"/world/{self.world}/create",
             "--reqtype", "gz.msgs.EntityFactory", "--reptype", "gz.msgs.Boolean",
             "--timeout", "3000",
-            "--req", f'sdf: "{sdf}" pose: {{position: {{x: {x}, y: {y}, z: {self.drop_z}}}}}',
+            "--req", f'sdf: "{sdf}" pose: {{position: {{x: {x}, y: {y}, z: {z}}}}}',
         )  # fmt: skip
         return "true" in reply
 
