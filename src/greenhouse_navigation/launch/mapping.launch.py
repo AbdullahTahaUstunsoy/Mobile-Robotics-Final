@@ -13,6 +13,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node
 
 
 def generate_launch_description():
@@ -38,4 +39,13 @@ def generate_launch_description():
         }.items(),
     )
 
-    return LaunchDescription([sim, slam])
+    # /scan -> /scan_filtered without the camera mast and the crate (config/scan_filter.yaml)
+    scan_filter = Node(
+        package="laser_filters",
+        executable="scan_to_scan_filter_chain",
+        output="screen",
+        parameters=[os.path.join(navigation_share, "config", "scan_filter.yaml")],
+        remappings=[("scan", "/scan"), ("scan_filtered", "/scan_filtered")],
+    )
+
+    return LaunchDescription([sim, scan_filter, slam])

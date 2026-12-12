@@ -9,7 +9,7 @@ slam_toolbox:
     odom_frame: odom
     map_frame: map
     base_frame: base_footprint      # default is base_footprint too, kept explicit
-    scan_topic: /scan
+    scan_topic: /scan_filtered      # without the camera mast and the crate (scan_filter.yaml)
 
     # Our lidar: 0.12-8 m. Camera mast is ~0.23 m from lidar_link, ignore readings below 0.25 m
     min_laser_range: 0.25           # default 0.0

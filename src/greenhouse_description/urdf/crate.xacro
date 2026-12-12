@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<!--
+  Harvest crate on the rear of the top plate, behind the IMU and the camera mast. It stays inside
+  the chassis outline, so the Nav2 footprint does not change.
+  A force/torque sensor on crate_joint measures what the crate pushes on the chassis: the crate
+  itself plus the apples inside. Needs the ForceTorque system plugin in the world file.
+  Data: /crate/wrench (geometry_msgs/WrenchStamped); crate_weight_node turns it into /crate/weight.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="crate_length" value="0.24"/>    <!-- outer size along x -->
+  <xacro:property name="crate_width" value="0.21"/>     <!-- outer size along y -->
+  <xacro:property name="crate_height" value="0.10"/>    <!-- floor bottom to wall top -->
+  <xacro:property name="crate_wall" value="0.01"/>
+  <xacro:property name="crate_mass" value="0.5"/>
+  <xacro:property name="crate_x" value="-0.145"/>       <!-- centre; front edge at x = -0.025 -->
+  <!-- Floor bottom on the top plate: chassis top + 0.01 plate (from base_link) -->
+  <xacro:property name="crate_z" value="${chassis_z + chassis_height/2 + 0.01}"/>
+
+  <material name="crate_wood"><color rgba="0.70 0.50 0.28 1.0"/></material>
+
+  <!-- One wall/floor plate: visual + collision -->
+  <xacro:macro name="crate_plate" params="x y z sx sy sz">
+    <visual>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+      <material name="crate_wood"/>
+    </visual>
+    <collision>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <!-- crate_link origin: centre of the floor's bottom face -->
+  <link name="crate_link">
+    <xacro:crate_plate x="0" y="0" z="${crate_wall/2}"
+                       sx="${crate_length}" sy="${crate_width}" sz="${crate_wall}"/>
+    <xacro:crate_plate x="${(crate_length - crate_wall)/2}" y="0" z="${crate_height/2}"
+                       sx="${crate_wall}" sy="${crate_width}" sz="${crate_height}"/>
+    <xacro:crate_plate x="${-(crate_length - crate_wall)/2}" y="0" z="${crate_height/2}"
+                       sx="${crate_wall}" sy="${crate_width}" sz="${crate_height}"/>
+    <xacro:crate_plate x="0" y="${(crate_width - crate_wall)/2}" z="${crate_height/2}"
+                       sx="${crate_length}" sy="${crate_wall}" sz="${crate_height}"/>
+    <xacro:crate_plate x="0" y="${-(crate_width - crate_wall)/2}" z="${crate_height/2}"
+                       sx="${crate_length}" sy="${crate_wall}" sz="${crate_height}"/>
+    <xacro:box_inertia m="${crate_mass}" x="${crate_length}" y="${crate_width}" z="${crate_height}">
+      <origin xyz="0 0 ${crate_height/2}" rpy="0 0 0"/>
+    </xacro:box_inertia>
+  </link>
+
+  <joint name="crate_joint" type="fixed">
+    <parent link="chassis"/>
+    <child link="crate_link"/>
+    <origin xyz="${crate_x} 0 ${crate_z - chassis_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- The F/T sensor sits on a joint, so the joint (and crate_link) must survive URDF->SDF -->
+  <gazebo reference="crate_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+    <sensor name="crate_ft" type="force_torque">
+      <update_rate>30</update_rate>
+      <always_on>true</always_on>
+      <topic>crate/wrench</topic>
+      <force_torque>
+        <frame>child</frame>
+        <measure_direction>child_to_parent</measure_direction>
+      </force_torque>
+    </sensor>
+  </gazebo>
+
+</robot>

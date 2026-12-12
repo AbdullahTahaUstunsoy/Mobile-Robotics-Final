@@ -10,7 +10,8 @@ amcl:
     transform_tolerance: 1.0
 
     # LiDAR settings
-    scan_topic: "/scan"
+    # Filtered: the crate behind the LiDAR is farther than laser_min_range
+    scan_topic: "/scan_filtered"
     laser_min_range: 0.25
     laser_max_range: 8.0
     laser_model_type: "likelihood_field"

@@ -1,4 +1,4 @@
-# Removes the robot's own camera mast from the LiDAR scan: /scan -> /scan_filtered.
+# Removes the robot's own camera mast and harvest crate from the LiDAR scan: /scan -> /scan_filtered.
 #
 # The mast stands at x = 0, y = -0.105 in base_link (camera.xacro), 0.2 m behind the LiDAR, and
 # shows up as ~6 beams at about -152 deg, 0.21 m. Inside the footprint, those points made the
@@ -17,6 +17,20 @@ scan_to_scan_filter_chain:
         max_x: 0.05
         min_y: -0.15
         max_y: -0.06
+        min_z: -1.0
+        max_z: 1.0
+        invert: false
+    # The harvest crate (crate.xacro: x = -0.265..-0.025, y = ±0.105, up to 0.225 m above
+    # base_link) reaches through the LiDAR plane behind the LiDAR.
+    filter2:
+      name: crate
+      type: laser_filters/LaserScanBoxFilter
+      params:
+        box_frame: base_link
+        min_x: -0.30
+        max_x: 0.0
+        min_y: -0.13
+        max_y: 0.13
         min_z: -1.0
         max_z: 1.0
         invert: false

@@ -88,18 +88,7 @@ def generate_launch_description():
             remappings=list(remappings),
         )
 
-    # /scan -> /scan_filtered without the camera mast (config/scan_filter.yaml); Nav2 uses the
-    # filtered scan, AMCL keeps /scan (its laser_min_range already skips the mast).
-    scan_filter = Node(
-        package="laser_filters",
-        executable="scan_to_scan_filter_chain",
-        output="screen",
-        parameters=[os.path.join(navigation_share, "config", "scan_filter.yaml")],
-        remappings=[("scan", "/scan"), ("scan_filtered", "/scan_filtered")],
-    )
-
     nav2 = [
-        scan_filter,
         nav2_node("nav2_controller", "controller_server", nav_cmd_vel),
         nav2_node("nav2_planner", "planner_server"),
         nav2_node("nav2_behaviors", "behavior_server", nav_cmd_vel),
