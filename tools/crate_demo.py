@@ -16,12 +16,12 @@ exits with 0 or 1. Run it again on the same robot and it adds more apples to the
 
 import argparse
 import math
-import re
 import subprocess
 import sys
 import time
 
 import rclpy
+from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient
 from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -52,22 +52,10 @@ def gz(*args, timeout=10):
     return subprocess.run(["gz", *args], capture_output=True, text=True, timeout=timeout).stdout
 
 
-def robot_pose():
-    """Robot x, y, yaw in the Gazebo world (gz service create ignores relative_to)."""
-    out = gz("topic", "-e", "-t", f"/world/{WORLD}/pose/info", "-n", "1")
-    block = out.split('name: "greenhouse_bot"', 1)[1].split("pose {", 1)[0]
-    position, orientation = block.split("orientation", 1)
-
-    def value(key, text, default=0.0):
-        match = re.search(rf"\b{key}: (\S+)", text)
-        return float(match.group(1)) if match else default
-
-    yaw = 2 * math.atan2(value("z", orientation), value("w", orientation, 1.0))
-    return value("x", position), value("y", position), yaw
-
-
-def drop_apple(name, spot):
-    x, y, yaw = robot_pose()
+def drop_apple(name, spot, pose):
+    """Spawn an apple above a crate spot. pose: robot x, y, yaw in the Gazebo world
+    (gz service create ignores relative_to, so the spot is turned into world coordinates)."""
+    x, y, yaw = pose
     cx, cy = CRATE_X + spot[0], spot[1]
     wx = x + cx * math.cos(yaw) - cy * math.sin(yaw)
     wy = y + cx * math.sin(yaw) + cy * math.cos(yaw)
@@ -88,6 +76,8 @@ class Demo:
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.node.create_subscription(Float32, "/crate/weight", self.on_weight, 10)
         self.node.create_subscription(Bool, "/crate/full", self.on_full, latched)
+        self.pose = None
+        self.node.create_subscription(PoseStamped, "/ground_truth/pose", self.on_pose, 10)
         self.failures = []
 
     def on_weight(self, msg):
@@ -95,6 +85,10 @@ class Demo:
 
     def on_full(self, msg):
         self.full = msg.data
+
+    def on_pose(self, msg):
+        p, q = msg.pose.position, msg.pose.orientation
+        self.pose = (p.x, p.y, 2 * math.atan2(q.z, q.w))
 
     def spin_for(self, seconds):
         end = time.time() + seconds
@@ -107,13 +101,11 @@ class Demo:
             self.failures.append(text)
 
     def wait_for_crate(self):
-        print(
-            "Waiting for /crate/weight and /crate/full (is crate_weight running?)...", flush=True
-        )
+        print("Waiting for /crate/weight, /crate/full and /ground_truth/pose...", flush=True)
         end = time.time() + 30
-        while (self.weight is None or self.full is None) and time.time() < end:
+        while None in (self.weight, self.full, self.pose) and time.time() < end:
             rclpy.spin_once(self.node, timeout_sec=0.5)
-        if self.weight is None or self.full is None:
+        if None in (self.weight, self.full, self.pose):
             sys.exit(
                 "No crate topics. Start navigation.launch.py and crate_weight.launch.py first."
             )
@@ -124,7 +116,9 @@ class Demo:
         stamp = int(time.time())
         first_spot = round(start / APPLE_KG)  # apples already in the crate keep their spots
         for i in range(count):
-            if not drop_apple(f"crate_apple_{stamp}_{i}", SPOTS[(first_spot + i) % len(SPOTS)]):
+            spot = SPOTS[(first_spot + i) % len(SPOTS)]
+            self.spin_for(0.2)  # fresh pose
+            if not drop_apple(f"crate_apple_{stamp}_{i}", spot, self.pose):
                 sys.exit("gz service create failed: is the simulation running?")
             self.spin_for(3.0)  # the apple falls, then 1 s median window
             expected = start + (i + 1) * APPLE_KG
