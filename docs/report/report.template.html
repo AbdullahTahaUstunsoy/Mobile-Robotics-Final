@@ -143,18 +143,21 @@ figcaption { font-size: 9pt; color: #4b5e50; }
 <figure style="width:62%"><img src="images/plans.png" alt="RViz: blue global plan, orange local plan, both costmaps"><figcaption>Figure 10b. Both plans on the way from hall B to hall A: global plan (blue), local plan that the controller follows now (orange), global costmap (pale) and local costmap (dark colors).</figcaption></figure>
 <p>Colored bands around walls are the inflation layer; yellow dots are the lidar scan and red arrows the AMCL particles.</p>
 <h3>3.4 New obstacle</h3>
-<p>After the map was saved, <code>tools/spawn_obstacle.py</code> puts a 0.5 × 0.5 × 0.6 m crate into the corridor. We drove from the dock to hall A twice, without and with the crate. Without it the robot drives straight over that spot.</p>
+<p>After the map was saved, <code>tools/spawn_obstacle.py</code> puts a 0.5 × 0.5 × 0.6 m crate into the corridor. We drove from the dock to hall A without the crate, with the crate in the middle of the corridor, and with the crate 0.3 m to one side. Without it the robot drives straight over that spot.</p>
 <div class="pair"><figure><img src="images/obstacle_before.png" alt="RViz: straight plan through the corridor"><figcaption>Figure 11a. Without the crate: the plan follows the middle of the corridor.</figcaption></figure><figure><img src="images/obstacle_plan.png" alt="RViz: plan bends around the obstacle"><figcaption>Figure 11b. The lidar sees the crate; it appears in the costmap and the plan bends around it.</figcaption></figure></div>
 <div class="pair"><figure><img src="images/obstacle_beside.png" alt="RViz: robot beside the obstacle, local costmap around it"><figcaption>Figure 12a. The robot passes the crate; close-up of the local costmap.</figcaption></figure>
 <figure><img src="images/obstacle_door.png" alt="RViz: robot stopped in front of the blocked door of hall A"><figcaption>Figure 12b. The crate stands in the only door of hall A: the goal is aborted.</figcaption></figure></div>
 <table>
 <tr><th>Drive to hall A</th><th>Result</th><th>Time</th><th>Recoveries</th></tr>
 <tr><td>From the dock, without the crate</td><td>reached, 0.03 m from the goal</td><td>41.9 s</td><td>0</td></tr>
-<tr><td>From the dock, crate in the corridor</td><td>reached, 0.03 m from the goal</td><td>48.1 s</td><td>1</td></tr>
+<tr><td>From the dock, crate in the middle of the corridor, run 1</td><td>reached, 0.03 m from the goal</td><td>48.1 s</td><td>1</td></tr>
+<tr><td>From the dock, crate in the middle of the corridor, run 2</td><td>aborted beside the crate</td><td>–</td><td>8</td></tr>
+<tr><td>From the dock, crate 0.3 m to the side, four runs</td><td>reached 4 of 4, 0.05–0.07 m from the goal</td><td>42.5–44 s</td><td>0, 0, 1, 3</td></tr>
 <tr><td>From the corridor, crate 0.6 m in front of the door</td><td>aborted</td><td>23.0 s</td><td>10</td></tr>
 <tr><td>From the corridor, crate in the middle of the door</td><td>aborted</td><td>31.6 s</td><td>11</td></tr>
 </table>
-<p>The crate is marked in both costmaps, so A* plans a new path and the controller follows it. The center of the robot passed 0.24 m from the side of the crate. The robot is 0.36 m wide, so only about 6 cm remained: it works, but the margin in the 2 m corridor is small, and Nav2 needed one recovery behavior.</p>
+<p>The crate is marked in both costmaps, so A* plans a new path and the controller follows it. With the crate in the middle, 0.75 m stays free on each side of the 2 m corridor, and this is not reliable. In run 1 the center of the robot passed 0.24 m from the crate; the robot is 0.36 m wide, so only about 6 cm remained. In run 2 the controller saw a collision ahead, the recovery behaviors could not free the robot, and the goal was aborted.</p>
+<p>With the crate 0.3 m to the side, one gap is 1.05 m wide. The robot reached the goal in all four runs, and its center stayed about 0.4 m from the crate. In two runs the planner failed for a moment; Nav2 cleared the costmap and planned again. We use this position in the demo.</p>
 <p>Each hall has one door, 1.5 m wide. With the crate in or close to it the free gap is too narrow for the inflated footprint. Nav2 tried its recovery behaviors, found no plan and aborted the goal without touching the crate.</p>
 <h3>3.5 Mission: harvest, delivery and charging</h3>
 <p>One launch file, <code>mission.launch.py</code>, runs the whole scenario. A state machine decides by priority: low battery (below 20 %), full crate (5 apples), ripe apple in view. A force/torque sensor under the crate weighs the apples.</p>
@@ -176,9 +179,9 @@ figcaption { font-size: 9pt; color: #4b5e50; }
 <li>Similar rooms can make AMCL converge to the wrong place if the robot sees too little.</li>
 <li>Harvesting has no real arm: the apple model is removed from the plant and dropped into the crate. Gazebo's true pose is used for that step only, not for navigation.</li>
 <li>While the pose is wrong, obstacles are written into the global costmap at wrong places. After a recovery the costmap should be cleared.</li>
-<li>An obstacle in the corridor is passed with only a few centimeters to spare. A crate at the only door of a hall makes the goal fail.</li>
+<li>Passing a crate in the middle of the corridor is not reliable (reached in one of two runs); the robot needs a gap of about 1 m. A crate at the only door of a hall makes the goal fail.</li>
 <li>Charging is virtual and depends on the distance to the dock.</li>
-<li>The numbers come from single simulation runs.</li>
+<li>Except for the crate test, the numbers come from single simulation runs.</li>
 </ul>
 
 <h2>5. Contributions</h2>

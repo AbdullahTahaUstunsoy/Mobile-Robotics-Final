@@ -605,7 +605,8 @@ python3 -m pytest src/greenhouse_behavior/test/test_mission_logic.py -v
 Put a crate that is not in the saved map into the corridor while the robot drives, and remove it:
 
 ```bash
-python3 tools/spawn_obstacle.py                # in the middle of the corridor, on the way to hall A
+python3 tools/spawn_obstacle.py --at 5.5 -0.3  # in the corridor, 0.3 m to the side: used in the demo
+python3 tools/spawn_obstacle.py                # in the middle: the gap is small, the robot can get stuck
 python3 tools/spawn_obstacle.py --at 9.7 0.5   # world frame; here it blocks the door of hall A
 python3 tools/spawn_obstacle.py --remove
 ```
