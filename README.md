@@ -167,8 +167,8 @@ All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
 | `/crate/weight` | `std_msgs/msg/Float32` | Crate weight node | load in kg |
 | `/crate/full` | `std_msgs/msg/Bool` | Crate weight node | latched, true from 5 apples |
 
-TF tree: `map → odom → base_footprint → base_link → {chassis, wheels, lidar_link, imu_link,
-camera_link → camera_optical_link, bumper_link, crate_link}`.
+TF tree: `map → odom → base_footprint → base_link → {chassis → crate_link, wheels, lidar_link, imu_link,
+camera_link → camera_optical_link, bumper_link}`.
 
 | Transform | Published by |
 |---|---|
@@ -595,6 +595,21 @@ The decisions are in `mission_logic.py`, without ROS, so they have unit tests:
 ```bash
 python3 -m pytest src/greenhouse_behavior/test/test_mission_logic.py -v
 ```
+
+### New obstacle (demo)
+
+Put a crate that is not in the saved map into the corridor while the robot drives, and remove it:
+
+```bash
+python3 tools/spawn_obstacle.py                # in the middle of the corridor, on the way to hall A
+python3 tools/spawn_obstacle.py --at 9.7 0.5   # world frame; here it blocks the door of hall A
+python3 tools/spawn_obstacle.py --remove
+```
+
+### Report and demo plan
+
+`docs/demo.md` is the plan of the live demo. The report text is `docs/report/report.template.html`;
+`python3 docs/report/build_report.py` writes `docs/report/report.pdf` (needs Google Chrome).
 
 ## Troubleshooting
 

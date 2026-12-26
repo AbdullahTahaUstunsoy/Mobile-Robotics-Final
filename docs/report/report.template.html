@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Greenhouse Complex Robot: final project report</title>
+<style>
+@page { size: A4; margin: 18mm 17mm; }
+body { font: 10.5pt/1.45 "Liberation Sans", Arial, sans-serif; color: #1d2b22; margin: 0; }
+h1 { font-size: 22pt; line-height: 1.15; margin: 0 0 4pt; color: #17301f; }
+h2 { font-size: 15pt; margin: 18pt 0 6pt; color: #17301f; border-bottom: 1px solid #2f7a3e; }
+h3 { font-size: 11.5pt; margin: 12pt 0 4pt; color: #17301f; }
+h2, h3, h4 { break-after: avoid; }
+p { margin: 0 0 7pt; }
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 10pt; font-size: 9.2pt; }
+th, td { border: 1px solid #c3d0bf; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+th { background: #e3ecdd; }
+table, tr, figure, svg, .pair { break-inside: avoid; }
+thead, tr:first-child { break-after: avoid; }
+.keep { break-inside: avoid; }
+code { font-size: 9pt; }
+pre { background: #f0f4ee; padding: 6pt; font-size: 8.6pt; margin: 0 0 8pt; }
+figure { margin: 6pt 0 10pt; }
+figure img, svg { width: 100%; }
+figcaption { font-size: 9pt; color: #4b5e50; }
+.pair { display: flex; gap: 10pt; }
+.pair figure { flex: 1; }
+</style>
+</head>
+<body>
+<h1>Greenhouse Complex Robot</h1>
+<p>BIMU4101 Introduction to Mobile Robotics, final project report, December 2026</p>
+{{members}}
+<p>Repository: <a href="https://github.com/AbdullahTahaUstunsoy/Mobile-Robotics-Final">github.com/AbdullahTahaUstunsoy/Mobile-Robotics-Final</a></p>
+
+<h2>1. System overview</h2>
+<p>Our midterm robot (4-wheel skid-steer, 2D lidar, IMU, RGB camera, bumper) works in a greenhouse complex in Gazebo: a charging station, a delivery point, two greenhouse halls and the corridor that connects them. It maps the building, localizes itself in the saved map and navigates to goals. On top of the three required steps it runs a mission: it harvests ripe apples, delivers a full crate and returns to the dock when the battery is low.</p>
+<p>The two halls look alike on purpose, to make localization hard. They differ in the number of plant rows, a water tank and the position of the door.</p>
+<table>
+<tr><th>Step</th><th>Package</th><th>Why this one</th></tr>
+<tr><td>Mapping</td><td><code>slam_toolbox</code> (online async)</td><td>Graph-based SLAM with loop closure, maintained for ROS 2. Cartographer is harder to tune and less maintained.</td></tr>
+<tr><td>Localization</td><td><code>nav2_amcl</code></td><td>Particle filter: it shows its own uncertainty and can recover from a wrong pose by global localization.</td></tr>
+<tr><td>Odometry fusion</td><td><code>robot_localization</code> (EKF)</td><td>Skid-steer wheels slip in turns; the IMU gives a better heading.</td></tr>
+<tr><td>Navigation</td><td><code>Nav2</code></td><td>Uses the same map server and AMCL. Its costmaps combine the map with live lidar data, which the new obstacle needs.</td></tr>
+</table>
+<h3>Nodes and topics (navigation and mission mode)</h3>
+{{system_diagram}}
+<p>In mapping mode <code>slam_toolbox</code> replaces the map server, AMCL and Nav2, and the robot is driven with the keyboard. Every node uses simulation time.</p>
+<h3>Robot interface</h3>
+<table>
+<tr><th>Topic</th><th>Message type</th><th>Content</th></tr>
+<tr><td><code>/scan</code>, <code>/scan_filtered</code></td><td><code>sensor_msgs/LaserScan</code></td><td>360°, 0.12–8 m, 10 Hz, frame <code>lidar_link</code></td></tr>
+<tr><td><code>/odom</code>, <code>/odometry/filtered</code></td><td><code>nav_msgs/Odometry</code></td><td>wheel odometry, EKF output</td></tr>
+<tr><td><code>/imu</code></td><td><code>sensor_msgs/Imu</code></td><td>30 Hz</td></tr>
+<tr><td><code>/camera/image_raw</code></td><td><code>sensor_msgs/Image</code></td><td>faces right, towards the plants</td></tr>
+<tr><td><code>/cmd_vel</code></td><td><code>geometry_msgs/Twist</code></td><td>velocity command</td></tr>
+<tr><td><code>/battery_state</code></td><td><code>sensor_msgs/BatteryState</code></td><td>virtual battery</td></tr>
+<tr><td><code>/crate/wrench</code>, <code>/crate/weight</code></td><td><code>geometry_msgs/WrenchStamped</code>, <code>std_msgs/Float32</code></td><td>crate force sensor, load in kg</td></tr>
+</table>
+<h3>TF tree</h3>
+{{tf_diagram}}
+<p>Each transform has one publisher. In mapping mode <code>map → odom</code> comes from slam_toolbox and <code>odom → base_footprint</code> from the Gazebo drive plugin; in navigation mode they come from AMCL and the EKF, and the plugin's TF is switched off.</p>
+<figure><img src="images/tf_tree.png" alt="rqt_tf_tree window with the full frame tree"><figcaption>Figure 1. TF tree in <code>rqt_tf_tree</code> in navigation mode.</figcaption></figure>
+
+<h2>2. Configuration</h2>
+<p>The parameter files are in <code>greenhouse_navigation/config</code>. The tables list the values we changed for our robot and world.</p>
+<h3>slam_toolbox</h3>
+<table>
+<tr><th>Parameter</th><th>Default → ours</th><th>Reason</th></tr>
+<tr><td><code>min_laser_range</code> / <code>max_laser_range</code></td><td>0 / 20 → 0.25 / 8 m</td><td>Ignore the camera mast; range of our lidar</td></tr>
+<tr><td><code>minimum_travel_distance</code> / <code>_heading</code></td><td>0.5 / 0.5 → 0.2 / 0.2</td><td>Narrow rows and small rooms need more frequent scans</td></tr>
+<tr><td><code>distance_</code> / <code>angle_variance_penalty</code></td><td>0.5 / 1.0 → 0.3 / 0.6</td><td>The corridor looks the same along its length: trust odometry more</td></tr>
+<tr><td><code>loop_match_minimum_response_fine</code>, chain size, search distance</td><td>0.45, 10, 3 m → 0.6, 15, 2 m</td><td>The halls are similar: accept only strong, nearby loop closures</td></tr>
+</table>
+<h3>AMCL and EKF</h3>
+<table>
+<tr><th>Parameter</th><th>Value</th><th>Reason</th></tr>
+<tr><td><code>min_</code> / <code>max_particles</code></td><td>1000 / 5000</td><td>Enough particles for global localization in four rooms</td></tr>
+<tr><td><code>update_min_d</code> / <code>update_min_a</code></td><td>0.10 m / 0.15 rad</td><td>Update often while the robot drives slowly</td></tr>
+<tr><td><code>alpha1</code>, <code>alpha4</code></td><td>0.3</td><td>More rotation noise: skid-steer wheels slip in turns</td></tr>
+<tr><td><code>scan_topic</code></td><td><code>/scan_filtered</code></td><td>Scan without the robot's own mast and crate</td></tr>
+<tr><td>EKF <code>odom0</code> / <code>imu0</code></td><td>vx, vy / yaw, yaw rate</td><td>Speed from the wheels, heading from the IMU</td></tr>
+</table>
+<h3>Nav2</h3>
+<table>
+<tr><th>Part</th><th>Choice</th><th>Reason</th></tr>
+<tr><td>Global planner</td><td>NavFn with A*</td><td>Enough for a 2D grid with doors and straight aisles</td></tr>
+<tr><td>Controller</td><td>Regulated Pure Pursuit, 0.4 m/s, 1.0 rad/s</td><td>Turns in place first, then drives; few parameters. DWB needs many weights, MPPI more CPU</td></tr>
+<tr><td>Footprint</td><td>0.59 × 0.36 m polygon</td><td>A circle around the robot would close doors that it fits through</td></tr>
+<tr><td>Inflation</td><td>0.55 m, scaling 3.5</td><td>Distance to walls, but a free lane in the 1.5 m doors</td></tr>
+<tr><td>Global costmap</td><td>static + obstacle + inflation</td><td>A new obstacle also changes the global plan</td></tr>
+<tr><td>Local costmap</td><td>4 × 4 m rolling, obstacle + inflation</td><td>Reacts to what the lidar sees now</td></tr>
+<tr><td>Goal tolerance</td><td>0.25 → 0.10 m</td><td>The robot must stop within 0.35 m of the dock to charge</td></tr>
+</table>
+<p>Velocity commands pass through the velocity smoother and the collision monitor before <code>/cmd_vel</code>.</p>
+
+<h2>3. Results</h2>
+<div class="keep"><h3>3.1 Mapping</h3>
+<div class="pair">
+<figure><img src="images/mapping_during.png" alt="RViz: half finished map with the corridor and open halls"><figcaption>Figure 2. During mapping: the corridor is done, the halls are partly seen through the doors.</figcaption></figure>
+<figure><img src="images/mapping_after.png" alt="RViz: finished map after the tour"><figcaption>Figure 3. After the tour through all rooms, back at the dock. This shorter tour skipped the outer aisles, so they stay grey.</figcaption></figure>
+</div></div>
+<figure style="width:55%"><img src="images/saved_map.png" alt="Saved occupancy grid"><figcaption>Figure 4. The saved map <code>greenhouse.pgm</code> from a full tour, 0.05 m per pixel.</figcaption></figure>
+<p>At the end of an earlier 4-minute test tour the SLAM pose was 0.16 m and 0.7° from the true Gazebo pose. Wheel odometry was about 11 m and 37° off, because the robot had scraped along walls and its wheels kept turning. In a clean test, 20 full turns gave only about 1° of heading error.</p>
+<h3>3.2 Localization</h3>
+<p>Localization starts with the saved map and without SLAM. For the wrong-pose test the robot stood in hall A and we told AMCL that it was in hall B, the same as a wrong "2D Pose Estimate" in RViz. Then we spread the particles over the whole map with <code>/reinitialize_global_localization</code> and drove slowly out of the hall.</p>
+<div class="pair"><figure><img src="images/loc_wrong.png" alt="RViz: particles in hall B, scan rotated against the map"><figcaption>Figure 5a. Wrong pose: the scan (yellow) does not fit the map.</figcaption></figure><figure><img src="images/loc_global.png" alt="RViz: particles over the whole map"><figcaption>Figure 5b. After global localization: particles everywhere.</figcaption></figure></div>
+<div class="pair"><figure><img src="images/loc_aliased.png" alt="RViz: particle groups in several aisles"><figcaption>Figure 6a. After 8 s: several groups. The estimate is in the wrong aisle.</figcaption></figure><figure><img src="images/loc_converged.png" alt="RViz: particles at the robot in the door of hall A"><figcaption>Figure 6b. After 20 s, in the door of hall A: the estimate is correct.</figcaption></figure></div>
+<table>
+<tr><th>Moment</th><th>Error against the true pose</th><th>Position spread (σ) of AMCL</th></tr>
+<tr><td>Before the test</td><td>0.13 m, 2.3°</td><td>0.18 m</td></tr>
+<tr><td>Wrong pose given</td><td>8.85 m, 15.4°</td><td>0.63 m</td></tr>
+<tr><td>8 s after global localization, still in the aisle</td><td>4.38 m, 0.7°</td><td>2.36 m</td></tr>
+<tr><td>13 s, leaving the aisle</td><td>4.38 m, 1.6°</td><td>2.26 m</td></tr>
+<tr><td>20 s, through the door into the corridor</td><td>0.03 m, 0.5°</td><td>0.85 m</td></tr>
+<tr><td>39 s, in the corridor</td><td>0.05 m, 0.0°</td><td>0.22 m</td></tr>
+</table>
+<p>The 4.38 m error is almost exactly two row distances (2 × 2.2 m): between the rows every aisle gives the same scan, so AMCL chose the wrong one. Its large spread shows that it was not sure. The door and the corridor look different, and there it converged. Moving to a place with distinctive walls is therefore the recovery step; an earlier test also showed that updates without moving do not resolve the ambiguity. If this fails, a new "2D Pose Estimate" is needed.</p>
+<div class="keep"><h4>EKF against wheel odometry</h4>
+<table>
+<tr><th>Error against Gazebo ground truth</th><th>Wheel odometry</th><th>EKF</th></tr>
+<tr><td>First straight segment</td><td>1.41 cm</td><td>1.25 cm</td></tr>
+<tr><td>Heading after a right turn</td><td>0.74°</td><td>about 0°</td></tr>
+<tr><td>Accumulated position at the end</td><td>20.10 cm</td><td>17.87 cm (−11 %)</td></tr>
+</table></div>
+<p>This is a single run. The IMU corrects the heading, not the distance lost to wheel slip.</p>
+<h3>3.3 Three goals in sequence</h3>
+<p>Goals sent one after another from a script with the <code>NavigateToPose</code> action, starting at the dock:</p>
+<table>
+<tr><th>Goal (map frame)</th><th>Result</th><th>Time</th><th>True distance to the goal</th><th>Recoveries</th></tr>
+<tr><td>Hall A (8.4, 0.3)</td><td>reached</td><td>41.9 s</td><td>0.04 m</td><td>0</td></tr>
+<tr><td>Hall B (6.2, −8.3)</td><td>reached</td><td>34.9 s</td><td>0.04 m</td><td>0</td></tr>
+<tr><td>Delivery point (1.1, −8.0)</td><td>reached</td><td>37.6 s</td><td>0.08 m</td><td>0</td></tr>
+</table>
+<p>Times are simulation time; the distance is measured with the true Gazebo pose.</p>
+<div class="pair">
+<figure><img src="images/goal_0_hall_a.png" alt="RViz: robot between two rows in hall A"><figcaption>Figure 7. Goal 1: hall A.</figcaption></figure>
+<figure><img src="images/goal_1_plan.png" alt="RViz: blue plan from hall A to hall B"><figcaption>Figure 8. Global plan (blue) to hall B and the local costmap (dark colors) in the door.</figcaption></figure>
+</div>
+<div class="pair">
+<figure><img src="images/goal_2_hall_b.png" alt="RViz: robot between two rows in hall B"><figcaption>Figure 9. Goal 2: hall B.</figcaption></figure>
+<figure><img src="images/goal_3_delivery.png" alt="RViz: robot at the delivery point"><figcaption>Figure 10. Goal 3: delivery point.</figcaption></figure>
+</div>
+<p>Colored bands around walls are the inflation layer; yellow dots are the lidar scan and red arrows the AMCL particles.</p>
+<h3>3.4 New obstacle</h3>
+<p>After the map was saved, <code>tools/spawn_obstacle.py</code> puts a 0.5 × 0.5 × 0.6 m crate into the corridor. We drove from the dock to hall A twice, without and with the crate. Without it the robot drives straight over that spot.</p>
+<div class="pair"><figure><img src="images/obstacle_before.png" alt="RViz: straight plan through the corridor"><figcaption>Figure 11a. Without the crate: the plan follows the middle of the corridor.</figcaption></figure><figure><img src="images/obstacle_plan.png" alt="RViz: plan bends around the obstacle"><figcaption>Figure 11b. The lidar sees the crate; it appears in the costmap and the plan bends around it.</figcaption></figure></div>
+<div class="pair"><figure><img src="images/obstacle_beside.png" alt="RViz: robot beside the obstacle, local costmap around it"><figcaption>Figure 12a. The robot passes the crate; close-up of the local costmap.</figcaption></figure>
+<figure><img src="images/obstacle_door.png" alt="RViz: robot stopped in front of the blocked door of hall A"><figcaption>Figure 12b. The crate stands in the only door of hall A: the goal is aborted.</figcaption></figure></div>
+<table>
+<tr><th>Drive to hall A</th><th>Result</th><th>Time</th><th>Recoveries</th></tr>
+<tr><td>From the dock, without the crate</td><td>reached, 0.03 m from the goal</td><td>41.9 s</td><td>0</td></tr>
+<tr><td>From the dock, crate in the corridor</td><td>reached, 0.03 m from the goal</td><td>48.1 s</td><td>1</td></tr>
+<tr><td>From the corridor, crate 0.6 m in front of the door</td><td>aborted</td><td>23.0 s</td><td>10</td></tr>
+<tr><td>From the corridor, crate in the middle of the door</td><td>aborted</td><td>31.6 s</td><td>11</td></tr>
+</table>
+<p>The crate is marked in both costmaps, so A* plans a new path and the controller follows it. The center of the robot passed 0.24 m from the side of the crate. The robot is 0.36 m wide, so only about 6 cm remained: it works, but the margin in the 2 m corridor is small, and Nav2 needed one recovery behavior.</p>
+<p>Each hall has one door, 1.5 m wide. With the crate in or close to it the free gap is too narrow for the inflated footprint. Nav2 tried its recovery behaviors, found no plan and aborted the goal without touching the crate.</p>
+<h3>3.5 Mission: harvest, delivery and charging</h3>
+<p>One launch file, <code>mission.launch.py</code>, runs the whole scenario. A state machine decides by priority: low battery (below 20 %), full crate (5 apples), ripe apple in view. A force/torque sensor under the crate weighs the apples.</p>
+<figure><img src="images/mission_timeline.png" alt="Battery level and apple count over the 10.4 minute tour"><figcaption>Figure 13. A tour of four harvest lanes. The battery was set to 15 % by a service call after 3.6 min; the robot charged and went on in the same lane.</figcaption></figure>
+<p>The robot picked and delivered all 14 ripe apples of the four lanes in 10.4 min of simulation time (161 m, one charging stop). One apple could not be placed on the delivery table at the first try. 67 unit tests cover the battery, detection, crate, harvest and mission logic.</p>
+
+<h2>4. Problems and limitations</h2>
+<table>
+<tr><th>Problem</th><th>Cause</th><th>Solution</th></tr>
+<tr><td>The robot never moved under Nav2</td><td>The lidar saw the camera mast, later also the crate, inside the footprint; the collision monitor stopped the robot</td><td><code>laser_filters</code> box filters; SLAM, AMCL and Nav2 read <code>/scan_filtered</code></td></tr>
+<tr><td>Localization or Nav2 sometimes did not start</td><td>The lifecycle managers started together with Gazebo; replies got lost</td><td>Managers start 4 s (AMCL) and 8 s (Nav2) late</td></tr>
+<tr><td>Stopped at the dock but did not charge</td><td>It slid in the last turn and stopped 0.39 m away; the limit is 0.35 m</td><td>Goal tolerance 0.10 m</td></tr>
+<tr><td>Crate weight swung by one apple while driving</td><td>Apples roll against the crate walls</td><td>Median of the last second</td></tr>
+<tr><td>The robot did not appear in Gazebo</td><td>A VPN broke Gazebo's discovery</td><td><code>GZ_IP=127.0.0.1</code> in the launch file</td></tr>
+</table>
+<h3>Limitations</h3>
+<ul>
+<li>The robot does not notice by itself that it is lost; global localization is started by hand.</li>
+<li>Similar rooms can make AMCL converge to the wrong place if the robot sees too little.</li>
+<li>Harvesting has no real arm: the apple model is removed from the plant and dropped into the crate. Gazebo's true pose is used for that step only, not for navigation.</li>
+<li>While the pose is wrong, obstacles are written into the global costmap at wrong places. After a recovery the costmap should be cleared.</li>
+<li>An obstacle in the corridor is passed with only a few centimeters to spare. A crate at the only door of a hall makes the goal fail.</li>
+<li>Charging is virtual and depends on the distance to the dock.</li>
+<li>The numbers come from single simulation runs.</li>
+</ul>
+
+<h2>5. Contributions</h2>
+<table>
+<tr><th>Member</th><th>Required step</th><th>Further work</th></tr>
+<tr><td>Abdullah Taha Üstünsoy</td><td>Mapping: slam_toolbox configuration, <code>mapping.launch.py</code>, saved map</td><td>Harvest node, unloading at the delivery table, harvest lane script</td></tr>
+<tr><td>Batuhan Akın</td><td>Localization: AMCL, wrong-pose and recovery tests</td><td>EKF, virtual battery, charging integration test</td></tr>
+<tr><td>Meriç Şenduran</td><td>Navigation: Nav2 configuration, lidar filter, <code>navigation.launch.py</code></td><td>World and robot packages, apple detection, crate and weight sensor, mission node</td></tr>
+</table>
+</body>
+</html>
