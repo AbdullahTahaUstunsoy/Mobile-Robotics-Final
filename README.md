@@ -113,9 +113,10 @@ checks the weight at every step (prints PASS/FAIL; `--apples N`, `--no-drive`, `
 stay on the tree. For each ripe detection on `/apple_detected` it finds the apple model in the
 world (camera point → `base_footprint` with TF → world), removes that model from the tree
 (`gz service .../remove`) and drops an apple into the crate (`gz service .../create`), where the
-force/torque sensor weighs it. Picking is a simulated arm: Gazebo's ground-truth robot pose is
-used only to name the picked apple and to place the new one in the crate. Optional sounds: a pop
-per apple, a chime when done (`play_sound:=true`, needs `paplay`; see `harvest_sound.py`).
+force/torque sensor weighs it. Picking is a simulated arm: Gazebo's ground-truth robot pose
+(`/ground_truth/pose`) is used only to name the picked apple and to place the new one in the
+crate. Optional sounds: a pop per apple, a chime when done (`play_sound:=true`, needs `paplay`;
+see `harvest_sound.py`).
 ```bash
 ros2 launch greenhouse_behavior harvest.launch.py   # apple_detector + crate_weight + harvest
 # drive along a harvest lane (row on the robot's right), then:
@@ -126,7 +127,7 @@ ros2 service call /crate/unload std_srvs/srv/Trigger   # empty the crate (at the
 |---|---|---|
 | `/harvest/start`, `/harvest/stop` | `std_srvs/srv/Trigger` | pick the ripe apples in view, one per second, until none is left in view or the crate is full |
 | `/crate/unload` | `std_srvs/srv/Trigger` | only within 0.8 m of the delivery point (1.1, −8.0): moves the crate apples onto the delivery table, count back to 0 |
-| `/harvest/status` | `std_msgs/msg/String` | latched: `IDLE`, `HARVESTING`, `DONE` (no ripe apple left in view), `CRATE_FULL` |
+| `/harvest/status` | `std_msgs/msg/String` | latched: `IDLE`, `HARVESTING`, `DONE` (no ripe apple left in view), `CRATE_FULL`, `FAILED` (a ripe apple is in view but could not be picked; the reason is in the log) |
 | `/crate/apple_count` | `std_msgs/msg/Int32` | latched; also feeds `crate_weight source:=count` |
 
 Harvest whole rows: `tools/harvest_lane.py` drives the robot along harvest lanes with Nav2 and
@@ -160,6 +161,7 @@ All nodes use simulation time (`use_sim_time: true`, `/clock` from Gazebo).
 | `/imu/with_covariance` | `sensor_msgs/msg/Imu` | Sensor covariance node | IMU input for EKF |
 | `/odometry/filtered` | `nav_msgs/msg/Odometry` | EKF | Fused odometry |
 | `/battery_state` | `sensor_msgs/msg/BatteryState` | Battery node | Battery level and charging status |
+| `/ground_truth/pose` | `geometry_msgs/msg/PoseStamped` | Gazebo → ROS | true robot pose in the Gazebo world, 30 Hz; not used for navigation |
 | `/crate/wrench` | `geometry_msgs/msg/WrenchStamped` | Gazebo → ROS | crate force/torque sensor, 30 Hz |
 | `/crate/weight` | `std_msgs/msg/Float32` | Crate weight node | load in kg |
 | `/crate/full` | `std_msgs/msg/Bool` | Crate weight node | latched, true from 5 apples |

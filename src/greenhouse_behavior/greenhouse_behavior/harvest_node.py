@@ -12,7 +12,9 @@ Services (std_srvs/Trigger):
     /harvest/stop    stop picking
     /crate/unload    at the delivery point: move the crate apples onto the delivery table
 Topics:
-    /harvest/status     std_msgs/String  IDLE | HARVESTING | DONE | CRATE_FULL (latched)
+    /harvest/status     std_msgs/String  IDLE | HARVESTING | DONE | CRATE_FULL | FAILED (latched)
+                        DONE: no ripe apple left in view. FAILED: a ripe apple is in view but
+                        could not be picked (the reason is in the log)
     /crate/apple_count  std_msgs/Int32   apples in the crate (latched; crate_weight source:=count)
 """
 
@@ -22,6 +24,7 @@ import subprocess
 
 import rclpy
 from ament_index_python.packages import get_package_share_directory
+from geometry_msgs.msg import PoseStamped
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from rclpy.time import Time
@@ -39,12 +42,13 @@ from greenhouse_behavior.harvest_picking import (
     fully_in_view,
     load_apples,
     load_table,
-    parse_robot_pose,
     table_slot,
 )
 from greenhouse_behavior.harvest_sound import make_player
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+MAX_POSE_AGE = 1.0  # s, an older ground-truth pose is not used
+MAX_WAITS = 5  # harvest steps without robot pose or camera TF before FAILED
 
 CRATE_APPLE_SDF = (
     '<?xml version="1.0"?><sdf version="1.9"><model name="{name}"><link name="link">'
@@ -74,7 +78,6 @@ class HarvestNode(Node):
             ),
         ).value
         self.world = self.declare_parameter("world_name", "greenhouse_complex").value
-        self.robot = self.declare_parameter("robot_name", "greenhouse_bot").value
         self.tolerance = self.declare_parameter("match_tolerance", 0.2).value
         self.max_reach = self.declare_parameter("max_reach", 1.0).value
         self.apple_mass = self.declare_parameter("apple_mass_kg", 0.15).value
@@ -107,6 +110,8 @@ class HarvestNode(Node):
         self.image_size = None  # (width, height) from camera_info
         self.last_pick_stamp = 0.0
         self.harvesting = False
+        self.waits = 0  # harvest steps in a row without robot pose or camera TF
+        self.ground_truth = None  # (stamp, (x, y, yaw)) of the robot in the Gazebo world
 
         self.status_pub = self.create_publisher(String, "/harvest/status", LATCHED)
         self.count_pub = self.create_publisher(Int32, "/crate/apple_count", LATCHED)
@@ -114,6 +119,7 @@ class HarvestNode(Node):
         self.create_subscription(
             CameraInfo, "/camera/camera_info", self.on_camera_info, qos_profile_sensor_data
         )
+        self.create_subscription(PoseStamped, "/ground_truth/pose", self.on_ground_truth, 1)
         self.create_service(Trigger, "/harvest/start", self.start_callback)
         self.create_service(Trigger, "/harvest/stop", self.stop_callback)
         self.create_service(Trigger, "/crate/unload", self.unload_callback)
@@ -129,6 +135,11 @@ class HarvestNode(Node):
 
     def on_camera_info(self, msg):
         self.image_size = (msg.width, msg.height)
+
+    def on_ground_truth(self, msg):
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        p, q = msg.pose.position, msg.pose.orientation
+        self.ground_truth = (stamp, (p.x, p.y, 2 * math.atan2(q.z, q.w)))
 
     def in_view(self, detection):
         """Only apples fully in the image: one cut by the border looks farther away."""
@@ -161,6 +172,7 @@ class HarvestNode(Node):
             response.message = "Crate is full: unload it first."
         else:
             self.harvesting = True
+            self.waits = 0
             self.publish_status("HARVESTING")
             response.success = True
             response.message = f"Harvesting the ripe apples in view ({self.crate.count} in crate)."
@@ -192,20 +204,30 @@ class HarvestNode(Node):
                 f"({self.delivery[0]}, {self.delivery[1]}) first."
             )
             return response
-        first_slot = self.crate.delivered
-        names = self.crate.unload()
+        unloaded = 0
         stamp = int(self.now())
-        for i, name in enumerate(names):
-            self.remove_model(name)
+        for name in list(self.crate.names):
+            if not self.remove_model(name):
+                self.get_logger().error(f"Could not remove {name} from the crate.")
+                continue
+            slot = self.crate.delivered
+            self.crate.deliver(name)
+            unloaded += 1
             if self.table is not None:
-                x, y, z = table_slot(self.table, first_slot + i)
-                self.spawn(TABLE_APPLE_SDF, f"delivered_{stamp}_{i}", x, y, z)
+                x, y, z = table_slot(self.table, slot)
+                if not self.spawn(TABLE_APPLE_SDF, f"delivered_{stamp}_{slot}", x, y, z):
+                    self.get_logger().warning(f"Could not put {name} onto the delivery table.")
         self.publish_count()
+        if self.crate.count > 0:
+            response.message = (
+                f"Unloaded {unloaded} apples, {self.crate.count} still in the crate: try again."
+            )
+            return response
         self.sound.play("unload")
         self.publish_status("IDLE")
         response.success = True
         response.message = (
-            f"Unloaded {len(names)} apples onto the delivery table "
+            f"Unloaded {unloaded} apples onto the delivery table "
             f"({self.crate.delivered} delivered in total)."
         )
         self.get_logger().info(response.message)
@@ -225,12 +247,13 @@ class HarvestNode(Node):
         if not points:
             self.finish("DONE")
             return
-        if not self.lookup_camera():
-            return
         robot = self.robot_pose()
-        if robot is None:
-            self.get_logger().warning("No ground-truth robot pose from Gazebo, trying again.")
+        if robot is None or not self.lookup_camera():
+            self.waits += 1
+            if self.waits >= MAX_WAITS:
+                self.fail("No ground-truth robot pose or camera TF.")
             return
+        self.waits = 0
 
         apple, misses = None, []
         for point in sorted(points, key=lambda p: p[2]):  # nearest to the camera first
@@ -248,13 +271,12 @@ class HarvestNode(Node):
                     f"({wx:.2f}, {wy:.2f}, {wz:.2f}), but no ripe apple within "
                     f"{self.tolerance} m (nearest: {nearest})."
                 )
-            self.finish("DONE")
+            self.fail("No ripe apple in view could be matched to an apple in the world.")
             return
         error = math.dist(world_point, (apple.x, apple.y, apple.z))
 
         if not self.remove_model(apple.name):
-            self.get_logger().error(f"Could not remove {apple.name} from Gazebo.")
-            self.finish("IDLE")
+            self.fail(f"Could not remove {apple.name} from Gazebo.")
             return
         self.orchard.pick(apple.name)
         self.last_pick_stamp = self.now() + 0.3  # images rendered before the removal
@@ -262,7 +284,9 @@ class HarvestNode(Node):
         crate_name = f"crate_{apple.name}"
         sx, sy = base_to_world(*self.crate.next_spot(), robot)
         if not self.spawn(CRATE_APPLE_SDF, crate_name, sx, sy, self.drop_z):
-            self.get_logger().error(f"Picked {apple.name} but could not drop it into the crate.")
+            # Not in the crate: do not count it
+            self.fail(f"Picked {apple.name} but could not drop it into the crate.")
+            return
         self.crate.add(crate_name)
         self.publish_count()
         self.sound.play("pop")
@@ -279,6 +303,10 @@ class HarvestNode(Node):
             self.sound.play("chime")
         self.get_logger().info(f"{status}: {self.crate.count} apples in the crate.")
 
+    def fail(self, reason):
+        self.get_logger().error(reason)
+        self.finish("FAILED")
+
     def lookup_camera(self):
         if self.camera_in_base is not None:
             return True
@@ -291,6 +319,13 @@ class HarvestNode(Node):
         self.camera_in_base = ((t.x, t.y, t.z), (q.x, q.y, q.z, q.w))
         return True
 
+    def robot_pose(self):
+        """Ground-truth (x, y, yaw) of the robot in the Gazebo world, None if missing or old."""
+        if self.ground_truth is None or self.now() - self.ground_truth[0] > MAX_POSE_AGE:
+            self.get_logger().warning("No recent /ground_truth/pose.")
+            return None
+        return self.ground_truth[1]
+
     # --- Gazebo -----------------------------------------------------------------------
 
     def gz(self, *args, timeout=5):
@@ -301,10 +336,6 @@ class HarvestNode(Node):
         except (OSError, subprocess.TimeoutExpired):
             return ""
         return result.stdout
-
-    def robot_pose(self):
-        out = self.gz("topic", "-e", "-t", f"/world/{self.world}/pose/info", "-n", "1")
-        return parse_robot_pose(out, self.robot)
 
     def remove_model(self, name):
         reply = self.gz(

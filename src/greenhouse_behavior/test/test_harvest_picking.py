@@ -13,7 +13,6 @@ from greenhouse_behavior.harvest_picking import (
     fully_in_view,
     load_apples,
     load_table,
-    parse_robot_pose,
     rotate,
     table_slot,
 )
@@ -87,45 +86,21 @@ def test_nearest_ripe_skips_unripe_picked_and_far():
     assert orchard.ripe_left() == 39
 
 
-def test_crate_spots_full_and_unload():
+def test_crate_spots_full_and_deliver():
     crate = Crate(capacity=5)
     assert crate.next_spot() == pytest.approx((CRATE_X + 0.06, 0.045))
     for i in range(5):
         crate.add(f"crate_apple_{i}")
     assert crate.full
-    assert crate.unload() == [f"crate_apple_{i}" for i in range(5)]
+    crate.deliver("crate_apple_2")
+    assert (crate.count, crate.delivered, crate.full) == (4, 1, False)
+    for name in list(crate.names):
+        crate.deliver(name)
     assert (crate.count, crate.delivered, crate.full) == (0, 5, False)
 
 
 def test_base_to_world_rotates_with_the_robot():
     assert base_to_world(-0.145, 0.0, (1.0, 1.0, math.pi)) == pytest.approx((1.145, 1.0))
-
-
-def test_parse_robot_pose_from_gz_output():
-    text = """pose {
-  name: "apple_hall_a0_west_1"
-  position { x: 9 y: 9 }
-}
-pose {
-  name: "greenhouse_bot"
-  id: 12
-  position {
-    x: 4.5
-    y: -1.25
-    z: 0.05
-  }
-  orientation {
-    z: 0.70710678
-    w: 0.70710678
-  }
-}
-pose {
-  name: "lidar_link"
-}"""
-    x, y, yaw = parse_robot_pose(text, "greenhouse_bot")
-    assert (x, y) == (4.5, -1.25)
-    assert yaw == pytest.approx(math.pi / 2)
-    assert parse_robot_pose("", "greenhouse_bot") is None
 
 
 def test_closest_ripe_reports_distance_beyond_tolerance():

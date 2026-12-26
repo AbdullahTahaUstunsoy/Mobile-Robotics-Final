@@ -7,7 +7,6 @@ picked apple and to place the new apple inside the crate.
 """
 
 import math
-import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
@@ -87,22 +86,6 @@ def base_to_world(x, y, robot_pose):
     rx, ry, yaw = robot_pose
     c, s = math.cos(yaw), math.sin(yaw)
     return rx + c * x - s * y, ry + s * x + c * y
-
-
-def parse_robot_pose(pose_info_text, model_name):
-    """(x, y, yaw) of a model from one message of `gz topic -e -t /world/<w>/pose/info`."""
-    try:
-        block = pose_info_text.split(f'name: "{model_name}"', 1)[1].split("pose {", 1)[0]
-        position, orientation = block.split("orientation", 1)
-    except IndexError:
-        return None
-
-    def value(key, text, default=0.0):
-        match = re.search(rf"\b{key}: (\S+)", text)
-        return float(match.group(1)) if match else default
-
-    yaw = 2 * math.atan2(value("z", orientation), value("w", orientation, 1.0))
-    return value("x", position), value("y", position), yaw
 
 
 @dataclass(frozen=True)
@@ -201,8 +184,7 @@ class Crate:
     def add(self, name):
         self.names.append(name)
 
-    def unload(self):
-        """Empty the crate; returns the names of the crate apples to remove from Gazebo."""
-        names, self.names = self.names, []
-        self.delivered += len(names)
-        return names
+    def deliver(self, name):
+        """One apple has left the crate at the delivery point."""
+        self.names.remove(name)
+        self.delivered += 1
