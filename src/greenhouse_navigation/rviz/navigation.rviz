@@ -101,10 +101,19 @@ Visualization Manager:
       Name: Local Plan
       Enabled: true
       Topic:
-        Value: /local_plan
-      Color: 255; 0; 255
+        Value: /transformed_global_plan
+      Color: 255; 120; 0
       Line Style: Billboards
-      Line Width: 0.03
+      Line Width: 0.08
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Name: Local Trajectory
+      Enabled: true
+      Topic:
+        Value: /lookahead_collision_arc
+      Color: 230; 0; 160
+      Line Style: Billboards
+      Line Width: 0.05
       Value: true
     - Class: rviz_default_plugins/Pose
       Name: Goal

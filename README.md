@@ -537,6 +537,10 @@ defaults in `nav2_bringup`; the reasons are in the file's comments).
 | Velocity pipeline | controller -> velocity smoother -> collision monitor -> `/cmd_vel` (`Twist`, not stamped) |
 | Recoveries | Default behavior tree: clear costmaps, spin, wait, back up |
 
+RViz shows the global plan in blue (`/plan`), the local plan in orange (`/transformed_global_plan`, the
+part of the path the controller follows now) and its next arc in magenta (`/lookahead_collision_arc`).
+Regulated Pure Pursuit does not publish `/local_plan`.
+
 The LiDAR sees the robot's own camera mast (about 6 beams at 0.21 m, behind on the right) and
 the harvest crate (about 50 beams, 0.23–0.48 m behind). `laser_filters` removes both with box
 filters (`config/scan_filter.yaml`); `localization.launch.py` starts the filter, and AMCL and Nav2

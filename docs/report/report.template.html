@@ -138,8 +138,9 @@ figcaption { font-size: 9pt; color: #4b5e50; }
 </div>
 <div class="pair">
 <figure><img src="images/goal_2_hall_b.png" alt="RViz: robot between two rows in hall B"><figcaption>Figure 9. Goal 2: hall B.</figcaption></figure>
-<figure><img src="images/goal_3_delivery.png" alt="RViz: robot at the delivery point"><figcaption>Figure 10. Goal 3: delivery point.</figcaption></figure>
+<figure><img src="images/goal_3_delivery.png" alt="RViz: robot at the delivery point"><figcaption>Figure 10a. Goal 3: delivery point.</figcaption></figure>
 </div>
+<figure style="width:62%"><img src="images/plans.png" alt="RViz: blue global plan, orange local plan, both costmaps"><figcaption>Figure 10b. Both plans on the way from hall B to hall A: global plan (blue), local plan that the controller follows now (orange), global costmap (pale) and local costmap (dark colors).</figcaption></figure>
 <p>Colored bands around walls are the inflation layer; yellow dots are the lidar scan and red arrows the AMCL particles.</p>
 <h3>3.4 New obstacle</h3>
 <p>After the map was saved, <code>tools/spawn_obstacle.py</code> puts a 0.5 × 0.5 × 0.6 m crate into the corridor. We drove from the dock to hall A twice, without and with the crate. Without it the robot drives straight over that spot.</p>
