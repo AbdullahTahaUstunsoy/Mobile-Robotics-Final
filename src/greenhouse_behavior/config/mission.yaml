@@ -1,0 +1,12 @@
+# Places and tour of the mission node. Map frame: map = world - (0.9, 4.0).
+# Poses are [x, y, yaw]. Harvest lanes come from harvest_lanes.yaml (generated).
+dock: [0.0, 0.0, 0.0]
+delivery: [1.1, -8.0, 3.1416]  # in front of the delivery table, facing it
+
+# Lanes of the default tour, in this order (parameter lanes:=all for every lane)
+tour: [hall_a0_west, hall_a0_east, hall_b0_west, hall_b0_east]
+
+# More names for /mission/go_to; dock, delivery and the lane names (lane start) also work
+places:
+  hall_a: [8.4, 0.3, 1.5708]
+  hall_b: [6.2, -8.3, -1.5708]

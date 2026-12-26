@@ -16,7 +16,10 @@ setup(
                 "launch/harvest.launch.py",
             ],
         ),
-        ("share/" + package_name + "/config", ["config/harvest_lanes.yaml"]),
+        (
+            "share/" + package_name + "/config",
+            ["config/harvest_lanes.yaml", "config/mission.yaml"],
+        ),
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
         ("share/" + package_name, ["package.xml"]),
     ],
@@ -24,7 +27,7 @@ setup(
     zip_safe=True,
     maintainer="Mobile Robotics Final Group",
     maintainer_email="TODO@example.com",
-    description="Robot nodes: WASD teleop (later: mission state machine, virtual battery, harvest).",
+    description="Robot nodes: mission state machine, harvest, apple detection, crate weight, virtual battery, teleop.",
     license="MIT",
     entry_points={
         "console_scripts": [
@@ -32,6 +35,7 @@ setup(
             "battery = greenhouse_behavior.battery_node:main",
             "crate_weight = greenhouse_behavior.crate_weight_node:main",
             "harvest = greenhouse_behavior.harvest_node:main",
+            "mission = greenhouse_behavior.mission_node:main",
             "sensor_covariance = greenhouse_behavior.sensor_covariance_node:main",
             "wasd_teleop = greenhouse_behavior.wasd_teleop_node:main",
         ],

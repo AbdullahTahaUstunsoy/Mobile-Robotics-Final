@@ -18,6 +18,7 @@ Task division proposal (draft): [docs/task_division_proposal.pdf](docs/task_divi
 | 2. Localization | `nav2_amcl` (+ `robot_localization` EKF) | **Done**: AMCL, global localization and sensor fusion |
 | 3. Planning and navigation | Nav2 | **Done**: NavFn (A*) + Regulated Pure Pursuit, 3-goal run tested |
 | Virtual battery and charging | `greenhouse_behavior` | **Done**: battery simulation, charging and 9 unit tests |
+| Mission | `greenhouse_behavior` | **Done**: harvest tour, delivery, charging when the battery is low: `mission.launch.py` |
 
 ## Packages
 
@@ -26,7 +27,7 @@ Task division proposal (draft): [docs/task_division_proposal.pdf](docs/task_divi
 | `greenhouse_description` | Robot URDF/xacro (base, lidar, IMU, camera, bumper, harvest crate with weight sensor, Gazebo plugins) |
 | `greenhouse_bringup` | Greenhouse complex world, ros_gz bridge, `sim.launch.py` |
 | `greenhouse_navigation` | Mapping, localization, EKF and navigation launch files, parameters, saved map and RViz configs |
-| `greenhouse_behavior` | Python nodes: WASD teleop, sensor covariance, virtual battery and charging, apple detection, crate weight, harvest (later: mission) |
+| `greenhouse_behavior` | Python nodes: WASD teleop, sensor covariance, virtual battery and charging, apple detection, crate weight, harvest, mission |
 
 ## World
 
@@ -530,6 +531,7 @@ defaults in `nav2_bringup`; the reasons are in the file's comments).
 | Global planner | NavFn with A* |
 | Controller | Regulated Pure Pursuit, 0.4 m/s and 1.0 rad/s max, rotates in place to face the path |
 | Robot shape | Footprint polygon 0.59 x 0.36 m (with bumper), not a circle |
+| Goal tolerance | 0.10 m (default 0.25), 0.25 rad: the robot must stop within 0.35 m of the dock to charge |
 | Costmaps | Global: static + obstacle + inflation; local (4 x 4 m rolling): obstacle + inflation |
 | Inflation | 0.55 m, cost scaling 3.5 (keeps a free lane through the 1.5 m doors) |
 | Velocity pipeline | controller -> velocity smoother -> collision monitor -> `/cmd_vel` (`Twist`, not stamped) |
@@ -540,6 +542,59 @@ the harvest crate (about 50 beams, 0.23–0.48 m behind). `laser_filters` remove
 filters (`config/scan_filter.yaml`); `localization.launch.py` starts the filter, and AMCL and Nav2
 both read `/scan_filtered`. Without it the collision monitor finds points inside the footprint and
 never lets the robot move, and AMCL would match the crate walls against the map.
+
+### 4. Mission: the whole scenario
+
+One launch starts everything: navigation, virtual battery, apple detection, crate weight, harvest
+and the mission node, which runs the tour on its own.
+```bash
+ros2 launch greenhouse_navigation mission.launch.py
+```
+| Launch argument | Default | Meaning |
+|---|---|---|
+| `autostart_mission` | `true` | start the tour when Nav2 is ready; `false`: wait for `/mission/start` |
+| `lanes` | tour in `mission.yaml` | harvest lanes, e.g. `hall_a0_west,hall_a0_east`, or `all` |
+| `log_dir` | `~/.ros/mission_logs` | folder for the CSV files |
+| `headless`, `rviz`, `play_sound` | `false`, `true`, `false` | as in the other launch files |
+
+```
+GO_TO_LANE -> SCAN_LANE -> STOPPING -> HARVEST -> SCAN_LANE ... -> next lane
+crate full, or no lanes left:  GO_TO_DELIVERY -> UNLOAD -> back to the lane
+battery < 20 %, or all done:   GO_TO_DOCK -> CHARGING (to 100 %) -> back to the lane, or DONE
+```
+Priority: battery, then full crate, then harvest. After charging or unloading the robot goes on
+where it left the lane. A failed Nav2 goal is sent 3 times; then a lane is skipped, and for the
+dock or the delivery point the mission ends in `FAILED`.
+
+| Interface | Type | Meaning |
+|---|---|---|
+| `/mission/start`, `/mission/stop` | `std_srvs/srv/Trigger` | start or go on; cancel the goal and wait (progress is kept) |
+| `/mission/return_to_dock` | `std_srvs/srv/Trigger` | drive to the dock and stay there |
+| `/mission/go_to` | `std_msgs/msg/String` | drive to a place: `dock`, `delivery`, `hall_a`, `hall_b` or a lane name |
+| `/mission/state` | `std_msgs/msg/String` | latched JSON: state, target, lane, next lane, battery, apples, delivered, failed picks |
+
+Places and the default tour are in `greenhouse_behavior/config/mission.yaml`. Demo of the low
+battery during a tour:
+```bash
+ros2 service call /battery/set_low std_srvs/srv/Trigger "{}"
+ros2 topic pub --once /mission/go_to std_msgs/msg/String "{data: hall_b}"
+```
+Each run writes `<time>_goals.csv` (one row per Nav2 goal: duration, result, distance, battery,
+apples) and `<time>_track.csv` (battery, position and crate once per second).
+
+Plots and a goal table for the report, from the newest run or a given `_track.csv`:
+```bash
+python3 tools/plot_mission.py                    # PNG files next to the CSV files
+python3 tools/plot_mission.py --out docs/images  # or in another folder
+```
+
+Tested result: the default tour (4 lanes) picked and delivered all 14 ripe apples in 3 deliveries
+in 8.5 min of simulation time, including one interruption by a low battery.
+
+The decisions are in `mission_logic.py`, without ROS, so they have unit tests:
+```bash
+python3 -m pytest src/greenhouse_behavior/test/test_mission_logic.py -v
+```
 
 ## Troubleshooting
 

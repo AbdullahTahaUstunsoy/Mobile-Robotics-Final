@@ -67,7 +67,9 @@ controller_server:
     general_goal_checker:
       plugin: "nav2_controller::SimpleGoalChecker"
       stateful: true
-      xy_goal_tolerance: 0.25
+      # Default 0.25: the robot still slides up to ~0.2 m in the last turn and once stopped 0.39 m
+      # from the dock, outside the 0.35 m charging radius. With 0.10 it stops within ~0.1 m.
+      xy_goal_tolerance: 0.10
       yaw_goal_tolerance: 0.25
     PathHandler:
       plugin: "nav2_controller::FeasiblePathHandler"
