@@ -23,3 +23,7 @@ frames*.gv
 # Claude Code (local only)
 CLAUDE.md
 .claude/
+
+# Built report (has the student numbers)
+docs/report/report.html
+docs/report/report.pdf
