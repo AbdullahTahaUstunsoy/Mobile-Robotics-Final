@@ -9,7 +9,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, TimerAction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -67,17 +67,24 @@ def generate_launch_description():
                 output="screen",
                 parameters=[params_file, initial_pose],
             ),
-            Node(
-                package="nav2_lifecycle_manager",
-                executable="lifecycle_manager",
-                name="lifecycle_manager_localization",
-                output="screen",
-                parameters=[
-                    {
-                        "use_sim_time": True,
-                        "autostart": True,
-                        "node_names": ["map_server", "amcl"],
-                    }
+            # Delayed like the Nav2 one in navigation.launch.py: started together with everything else,
+            # the reply of map_server was sometimes lost and AMCL was never configured (no map frame).
+            TimerAction(
+                period=4.0,
+                actions=[
+                    Node(
+                        package="nav2_lifecycle_manager",
+                        executable="lifecycle_manager",
+                        name="lifecycle_manager_localization",
+                        output="screen",
+                        parameters=[
+                            {
+                                "use_sim_time": True,
+                                "autostart": True,
+                                "node_names": ["map_server", "amcl"],
+                            }
+                        ],
+                    ),
                 ],
             ),
         ]
