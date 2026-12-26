@@ -150,9 +150,9 @@ figcaption { font-size: 9pt; color: #4b5e50; }
 <table>
 <tr><th>Drive to hall A</th><th>Result</th><th>Time</th><th>Recoveries</th></tr>
 <tr><td>From the dock, without the crate</td><td>reached, 0.03 m from the goal</td><td>41.9 s</td><td>0</td></tr>
-<tr><td>From the dock, crate in the middle of the corridor, run 1</td><td>reached, 0.03 m from the goal</td><td>48.1 s</td><td>1</td></tr>
-<tr><td>From the dock, crate in the middle of the corridor, run 2</td><td>aborted beside the crate</td><td>–</td><td>8</td></tr>
-<tr><td>From the dock, crate 0.3 m to the side, four runs</td><td>reached 4 of 4, 0.05–0.07 m from the goal</td><td>42.5–44 s</td><td>0, 0, 1, 3</td></tr>
+<tr><td>From the dock, crate in mid-corridor, run 1</td><td>reached, 0.03 m from the goal</td><td>48.1 s</td><td>1</td></tr>
+<tr><td>From the dock, crate in mid-corridor, run 2</td><td>aborted beside the crate</td><td>–</td><td>8</td></tr>
+<tr><td>From the dock, crate 0.3 m to the side, four runs</td><td>reached 4 of 4, 0.05–0.07 m from the goal</td><td>42.5–44&nbsp;s</td><td>0, 0, 1, 3</td></tr>
 <tr><td>From the corridor, crate 0.6 m in front of the door</td><td>aborted</td><td>23.0 s</td><td>10</td></tr>
 <tr><td>From the corridor, crate in the middle of the door</td><td>aborted</td><td>31.6 s</td><td>11</td></tr>
 </table>
@@ -179,7 +179,7 @@ figcaption { font-size: 9pt; color: #4b5e50; }
 <li>Similar rooms can make AMCL converge to the wrong place if the robot sees too little.</li>
 <li>Harvesting has no real arm: the apple model is removed from the plant and dropped into the crate. Gazebo's true pose is used for that step only, not for navigation.</li>
 <li>While the pose is wrong, obstacles are written into the global costmap at wrong places. After a recovery the costmap should be cleared.</li>
-<li>Passing a crate in the middle of the corridor is not reliable (reached in one of two runs); the robot needs a gap of about 1 m. A crate at the only door of a hall makes the goal fail.</li>
+<li>A crate in the middle of the corridor is not passed reliably (one of two runs). A crate at the only door of a hall makes the goal fail.</li>
 <li>Charging is virtual and depends on the distance to the dock.</li>
 <li>Except for the crate test, the numbers come from single simulation runs.</li>
 </ul>
