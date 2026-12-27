@@ -537,6 +537,10 @@ defaults in `nav2_bringup`; the reasons are in the file's comments).
 | Velocity pipeline | controller -> velocity smoother -> collision monitor -> `/cmd_vel` (`Twist`, not stamped) |
 | Recoveries | Default behavior tree: clear costmaps, spin, wait, back up |
 
+RViz shows the global plan in blue (`/plan`), the local plan in orange (`/transformed_global_plan`, the
+part of the path the controller follows now) and its next arc in magenta (`/lookahead_collision_arc`).
+Regulated Pure Pursuit does not publish `/local_plan`.
+
 The LiDAR sees the robot's own camera mast (about 6 beams at 0.21 m, behind on the right) and
 the harvest crate (about 50 beams, 0.23–0.48 m behind). `laser_filters` removes both with box
 filters (`config/scan_filter.yaml`); `localization.launch.py` starts the filter, and AMCL and Nav2
@@ -601,7 +605,8 @@ python3 -m pytest src/greenhouse_behavior/test/test_mission_logic.py -v
 Put a crate that is not in the saved map into the corridor while the robot drives, and remove it:
 
 ```bash
-python3 tools/spawn_obstacle.py                # in the middle of the corridor, on the way to hall A
+python3 tools/spawn_obstacle.py --at 5.5 -0.3  # in the corridor, 0.3 m to the side: used in the demo
+python3 tools/spawn_obstacle.py                # in the middle: the gap is small, the robot can get stuck
 python3 tools/spawn_obstacle.py --at 9.7 0.5   # world frame; here it blocks the door of hall A
 python3 tools/spawn_obstacle.py --remove
 ```

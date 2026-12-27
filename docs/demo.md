@@ -64,13 +64,14 @@ Gösterin: mavi global plan, robotla kayan yerel costmap.
 
 Robot istasyondayken:
 ```bash
-python3 tools/spawn_obstacle.py            # koridora turuncu kasa
+python3 tools/spawn_obstacle.py --at 5.5 -0.3   # koridora turuncu kasa, 30 cm yanda
 ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
   "{pose: {header: {frame_id: map}, pose: {position: {x: 8.4, y: 0.3}, orientation: {z: 0.7071, w: 0.7071}}}}"
 python3 tools/spawn_obstacle.py --remove   # tekrar denemek için
 ```
-Gösterin: kasa haritada yok; lidar görünce costmap'te belirir ve plan çevresinden dolaşır. Kasayı kapıya koymayın: robot
-geçemez ve hedefi iptal eder (testte denendi).
+Gösterin: kasa haritada yok; lidar görünce costmap'te belirir ve plan çevresinden dolaşır. `--at` değerini
+değiştirmeyin: kasa koridorun tam ortasındayken robot iki testin birinde takıldı, 30 cm yandayken dört
+testin dördünde geçti. Kasayı kapıya da koymayın: robot geçemez ve hedefi iptal eder.
 
 ### 5. Görev
 
@@ -83,4 +84,5 @@ Bütün tur yaklaşık 10 dakika sürer; bir kısmını gösterip videoya geçin
 ## Takılırsa
 
 - Launch 30 saniyede hazır olmazsa bir kez kapatıp açın, ikinci kez olmazsa videoya geçin.
-- Yedek video: [dosya adı ve yeri]
+- Yedek videolar (`Yedek_Video` klasörü, repoda değil; demo bilgisayarına kopyalayın):
+  `1_Haritalama.mp4`, `2_Yanlis_Poz.mp4`, `3_Uc_Hedef.mp4`, `4_Yeni_Engel.mp4`
